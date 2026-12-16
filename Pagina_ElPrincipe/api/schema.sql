@@ -1,0 +1,80 @@
+CREATE TABLE IF NOT EXISTS branches (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id TEXT PRIMARY KEY,
+  sku TEXT,
+  unit TEXT NOT NULL DEFAULT 'NIU',
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  brand TEXT NOT NULL,
+  category TEXT NOT NULL,
+  cost NUMERIC(10, 2) CHECK (cost IS NULL OR cost >= 0),
+  price NUMERIC(10, 2) NOT NULL CHECK (price >= 0),
+  tag TEXT NOT NULL DEFAULT '',
+  color TEXT NOT NULL DEFAULT '#048bc6',
+  image_url TEXT,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS sku TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS unit TEXT NOT NULL DEFAULT 'NIU';
+ALTER TABLE products ADD COLUMN IF NOT EXISTS cost NUMERIC(10, 2) CHECK (cost IS NULL OR cost >= 0);
+ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;
+UPDATE products SET sku = 'WEB-' || id WHERE sku IS NULL OR sku = '';
+CREATE UNIQUE INDEX IF NOT EXISTS products_sku_unique_idx
+  ON products (sku);
+
+CREATE TABLE IF NOT EXISTS accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('customer', 'employee')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS inventory (
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+  quantity INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (product_id, branch_id)
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  customer_name TEXT NOT NULL,
+  customer_phone TEXT NOT NULL,
+  fulfillment TEXT NOT NULL CHECK (fulfillment IN ('pickup', 'delivery')),
+  pickup_branch_id TEXT REFERENCES branches(id),
+  delivery_address TEXT,
+  delivery_district TEXT,
+  delivery_reference TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  total NUMERIC(10, 2) NOT NULL CHECK (total >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (
+    (fulfillment = 'pickup' AND pickup_branch_id IS NOT NULL)
+    OR (fulfillment = 'delivery' AND delivery_address IS NOT NULL AND delivery_district IS NOT NULL)
+  )
+);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id),
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  unit_price NUMERIC(10, 2) NOT NULL CHECK (unit_price >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS order_allocations (
+  order_item_id BIGINT NOT NULL REFERENCES order_items(id) ON DELETE CASCADE,
+  branch_id TEXT NOT NULL REFERENCES branches(id),
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  PRIMARY KEY (order_item_id, branch_id)
+);

@@ -1,0 +1,5 @@
+name: pagina_elprincipe
+
+include:
+  - path: ./Pagina_ElPrincipe/docker-compose.yml
+    env_file: ./Pagina_ElPrincipe/.env

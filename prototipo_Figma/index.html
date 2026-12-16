@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#048bc6">
+    <meta name="description" content="Productos de limpieza y para el hogar en El Príncipe.">
+    <title>El Príncipe — Limpieza y hogar</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="announcement"><span>TODO PARA UN HOGAR IMPECABLE</span><span>Recojo en sede o delivery · Tú eliges</span></div>
+    <header class="site-header">
+      <a class="brand" href="#" aria-label="El Príncipe, inicio">
+        <span class="brand-crown" aria-hidden="true">👑</span>
+        <span class="brand-name">el príncipe<span>HOGAR & LIMPIEZA</span></span>
+      </a>
+      <label class="search-bar">
+        <span aria-hidden="true">⌕</span>
+        <input id="product-search" type="search" placeholder="¿Qué necesitas para tu hogar?" aria-label="Buscar productos">
+        <kbd>Buscar</kbd>
+      </label>
+      <div class="header-actions">
+        <button class="branch-link" id="branch-info-button"><span class="pin-icon">⌖</span><span><small>ATENDEMOS EN</small><strong>3 sedes</strong></span></button>
+        <button class="theme-toggle" type="button" aria-label="Cambiar a tema oscuro" aria-pressed="false" title="Cambiar a tema oscuro"><span class="theme-toggle-icon" aria-hidden="true">☾</span><span class="theme-toggle-label">Tema oscuro</span></button>
+        <button class="cart-button" id="cart-open" aria-label="Abrir carrito"><span class="cart-icon">♧</span><span class="cart-label">Mi carrito</span><span class="cart-count" id="cart-count">0</span></button>
+      </div>
+    </header>
+    <nav class="category-nav" aria-label="Acceso al panel de tienda">
+      <button class="store-access" id="store-access"><span aria-hidden="true">📅</span> Panel de tienda</button>
+    </nav>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <div class="hero-kicker"><span></span> TU HOGAR, EN BUENAS MANOS</div>
+          <h1 id="hero-title">Un hogar limpio<br>se siente <em>distinto.</em></h1>
+          <p>Encuentra tus esenciales de limpieza y hogar favoritos. Lo que buscas, más cerca de ti.</p>
+          <button class="button button-dark" id="shop-now">Descubrir productos <span aria-hidden="true">→</span></button>
+          <div class="hero-trust"><span>✓</span> Inventario disponible en nuestras 3 sedes</div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="hero-circle"></div><div class="hero-sparkle sparkle-a">✳</div><div class="hero-sparkle sparkle-b">✦</div>
+          <div class="bottle bottle-large"><span class="bottle-cap"></span><span class="bottle-label"><b>PRÍNCIPE</b><i>FRESCURA<br>PARA TU HOGAR</i></span></div>
+          <div class="bottle bottle-small"><span class="bottle-cap"></span><span class="bottle-label"><b>PRÍNCIPE</b><i>LIMPIO<br>Y NATURAL</i></span></div>
+          <div class="hero-leaf leaf-one"></div><div class="hero-leaf leaf-two"></div>
+          <div class="hero-pedestal"></div>
+        </div>
+        <div class="hero-caption"><span>01</span> PEQUESÑOS DETALLES; GRANDES CAMBIOS</div>
+      </section>
+
+      <section class="benefits" aria-label="Beneficios">
+        <div class="benefit"><span class="benefit-icon icon-delivery">📈</span><span><strong>Compra sin complicaciones</strong><small>Haz tu pedido en pocos pasos</small></span></div>
+        <div class="benefit"><span class="benefit-icon icon-stock">📅</span><span><strong>3 sedes, un solo catálogo</strong><small>Más productos para elegir</small></span></div>
+        <div class="benefit"><span class="benefit-icon icon-help">✳</span><span><strong>¿Tienes dudas?</strong><small>Estamos aquí para ayudarte</small></span></div>
+      </section>
+
+      <section class="catalog" id="catalog">
+        <div class="section-heading">
+          <div><div class="section-kicker">CUIDAMOS CADA RINCÓN</div><h2>Lo esencial para tu hogar<span>.</span></h2></div>
+          <span class="catalog-note">Calidad para todos los días</span>
+        </div>
+        <div class="catalog-toolbar">
+          <div class="catalog-filters">
+            <label class="filter-group"><span class="filter-caption">Categoría</span>
+              <select id="category-filter" aria-label="Filtrar por categoría">
+                <option value="Todos">Todas las categorías</option>
+                <option value="Limpieza">Limpieza</option>
+                <option value="Cocina">Cocina</option>
+                <option value="Baño">Baño</option>
+                <option value="Organización">Organización</option>
+                <option value="Cuidado del hogar">Cuidado del hogar</option>
+              </select>
+            </label>
+            <label class="filter-group"><span class="filter-caption">Marca</span>
+              <select id="brand-filter" aria-label="Filtrar por marca">
+                <option value="Todas">Todas las marcas</option>
+                <option value="Brisa">Brisa</option>
+                <option value="Limpiox">Limpiox</option>
+                <option value="Casa Clara">Casa Clara</option>
+                <option value="Príncipe">Príncipe</option>
+                <option value="Hogar+">Hogar+</option>
+              </select>
+            </label>
+            <label class="filter-group branch-filter"><span class="filter-caption">Sede</span>
+              <select id="branch-filter" aria-label="Filtrar por disponibilidad en sede">
+                <option value="Todas">Todas las sedes</option>
+                <option value="Centro">AV. España</option>
+                <option value="Norte">Sede 2</option>
+                <option value="Sur">Sede 3</option>
+              </select>
+            </label>
+            <fieldset class="price-filter">
+              <legend class="filter-caption">Rango de precio</legend>
+              <div class="price-range-values"><span>Desde <output id="price-min-output"></output></span><span>Hasta <output id="price-max-output"></output></span></div>
+              <div class="price-range-slider" id="price-range-slider">
+                <div class="price-range-track" aria-hidden="true"></div>
+                <input id="price-min-range" type="range" step="0.1" aria-label="Precio base mínimo">
+                <input id="price-max-range" type="range" step="0.1" aria-label="Precio límite máximo">
+              </div>
+            </fieldset>
+          </div>
+          <div class="catalog-toolbar-bottom">
+            <div class="toolbar-right"><span id="results-count">25 productos</span>
+              <label class="sort-control"><span>Ordenar:</span><select id="sort-order" aria-label="Ordenar por precio"><option value="featured">Destacados</option><option value="price-asc">Precio: menor a mayor</option><option value="price-desc">Precio: mayor a menor</option></select></label>
+              <div class="view-toggle" role="group" aria-label="Vista de productos">
+                <button class="view-toggle-button active" id="grid-view-button" type="button" aria-label="Ver productos en cuadrícula" aria-pressed="true" title="Vista en cuadrícula">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="5" height="5" rx=".5"/><rect x="10" y="1" width="5" height="5" rx=".5"/><rect x="1" y="10" width="5" height="5" rx=".5"/><rect x="10" y="10" width="5" height="5" rx=".5"/></svg>
+                </button>
+                <button class="view-toggle-button" id="list-view-button" type="button" aria-label="Ver productos en lista" aria-pressed="false" title="Vista en lista">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h9M6 8h9M6 13h9"/><rect x="1" y="1.5" width="2.5" height="2.5" rx=".4"/><rect x="1" y="6.5" width="2.5" height="2.5" rx=".4"/><rect x="1" y="11.5" width="2.5" height="2.5" rx=".4"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="active-filters" id="active-filters" hidden><span id="active-filter-label"></span><button id="clear-filters">Limpiar filtros <span aria-hidden="true">X</span></button></div>
+        <div class="product-grid" id="product-grid" aria-live="polite"></div>
+        <div class="no-products" id="no-products" hidden><span>⌕</span><strong>No encontramos productos</strong><p>Prueba otra búsqueda o quita los filtros aplicados.</p><button class="button button-outline" id="reset-catalog">Ver todos los productos</button></div>
+      </section>
+      <section class="store-note"><span class="store-note-icon">✳</span><p><strong>Un catálogo, tres tiendas.</strong> Consulta los productos de nuestras sedes y elige si deseas recoger tu pedido o solicitar delivery.</p><button id="store-note-link">Conoce nuestras sedes <span aria-hidden="true">→</span></button></section>
+    </main>
+    <footer class="site-footer"><a class="brand footer-brand" href="#"><span class="brand-crown">👑</span><span class="brand-name">el príncipe<span>HOGAR & LIMPIEZA</span></span></a><span>Hecho para que tu hogar se sienta bien. <b>♥</b></span><span>© 2026 El Príncipe</span></footer>
+
+    <div class="scrim" id="scrim" hidden></div>
+    <aside class="cart-drawer" id="cart-drawer" aria-label="Tu carrito" aria-hidden="true">
+      <div class="drawer-header"><div><span class="section-kicker">TU COMPRA</span><h2>Mi carrito <span id="drawer-item-count">(0)</span></h2></div><button class="close-button" id="cart-close" aria-label="Cerrar carrito">×</button></div>
+      <div class="cart-items" id="cart-items"></div>
+      <div class="cart-empty" id="cart-empty"><span>♧</span><strong>Tu carrito está esperando</strong><p>Agrega tus productos favoritos y los verás aquí.</p><button class="button button-dark" id="continue-shopping">Ver productos</button></div>
+      <div class="cart-summary" id="cart-summary" hidden><div class="cart-subtotal"><span>Subtotal</span><strong id="cart-subtotal">$0</strong></div><p>El costo de delivery se coordina al confirmar tu pedido.</p><button class="button button-dark checkout-button" id="checkout-button">Continuar con mi pedido <span>→</span></button><button class="clear-cart" id="clear-cart">Vaciar carrito</button></div>
+    </aside>
+
+    <section class="store-view" id="store-view" hidden>
+      <div class="store-topline"><button class="back-to-shop" id="back-to-shop">← Volver a la tienda</button><div class="store-tools"><button class="theme-toggle" type="button" aria-label="Cambiar a tema oscuro" aria-pressed="false" title="Cambiar a tema oscuro"><span class="theme-toggle-icon" aria-hidden="true">☾</span><span class="theme-toggle-label">Tema oscuro</span></button><span class="store-badge"><span></span> VISTA DE PERSONAL</span></div></div>
+      <div class="store-heading"><div><div class="section-kicker">GESTIÓN DE SUCURSALES</div><h1>Inventario de tienda<span>.</span></h1><p>Consulta y actualiza las existencias de cada sede.</p></div><label class="branch-select-label">Perspectiva del inventario<select id="inventory-branch"><option value="General">Vista general · 3 sedes</option><option value="Centro">Sede AV. España</option><option value="Norte">Sede 2</option><option value="Sur">Sede 3</option></select></label></div>
+      <div class="inventory-stats" id="inventory-stats"></div>
+      <div class="inventory-panel"><div class="inventory-toolbar"><div><strong id="inventory-table-title">Existencias por producto</strong><span id="inventory-table-description">Los cambios se reflejan en el catálogo para clientes.</span></div><label class="inventory-search"><span>⌕</span><input id="inventory-search" type="search" placeholder="Buscar producto..." aria-label="Buscar producto en inventario"></label></div>
+        <div class="inventory-scroll"><table class="inventory-table"><thead><tr id="inventory-head"><th>PRODUCTO</th><th>MARCA</th><th>PRECIO</th></tr></thead><tbody id="inventory-body"></tbody></table></div>
+        <div class="inventory-footnote"><span>⚠️</span><span id="inventory-footnote-text">El cliente ve el stock combinado de las tres sedes.</span></div>
+      </div>
+      <div class="prototype-note"><strong>Prototipo de demostración.</strong> Los productos y las cantidades son datos de ejemplo y se guardan en este navegador.</div>
+    </section>
+
+    <dialog class="checkout-dialog" id="checkout-dialog">
+      <form id="checkout-form">
+        <button type="button" class="close-button modal-close" id="checkout-close" aria-label="Cerrar">❌</button>
+        <div class="section-kicker">UN ÚLTIMO PASO</div><h2>Prepara tu pedido<span>.</span></h2><p class="modal-intro">Déjanos tus datos y te contactaremos para coordinarlo.</p>
+        <label for="customer-name">Tu nombre</label><input id="customer-name" name="name" required maxlength="70" placeholder="¿Cómo te llamas?">
+        <label for="customer-contact">Teléfono o WhatsApp</label><input id="customer-contact" name="contact" required type="tel" maxlength="24" placeholder="Tu número de contacto">
+        <label for="delivery-method">Forma de entrega</label><select id="delivery-method" name="deliveryMethod"><option value="pickup" selected>Recojo en sede</option><option value="delivery">Delivery a domicilio</option></select>
+        <div class="checkout-fields" id="pickup-fields">
+          <label for="pickup-branch">¿Dónde quieres recogerlo?</label><select id="pickup-branch" name="branch" required><option value="" selected disabled>Selecciona una sede</option><option value="AV.España">Sede AV. España</option><option value="Sede 2">Sede 2</option><option value="Sede 3">Sede 3</option></select>
+        </div>
+        <div class="checkout-fields" id="delivery-fields" hidden>
+          <label for="delivery-address">Dirección de entrega</label><input id="delivery-address" name="deliveryAddress" autocomplete="street-address" maxlength="120" placeholder="Calle, avenida y número" required disabled>
+          <label for="delivery-district">Distrito o zona</label><input id="delivery-district" name="deliveryDistrict" autocomplete="address-level2" maxlength="70" placeholder="¿En qué zona estás?" required disabled>
+          <label for="delivery-reference">Referencia (opcional)</label><input id="delivery-reference" name="deliveryReference" maxlength="120" placeholder="Punto de referencia" disabled>
+          <small class="delivery-note">La cobertura y el costo del delivery se confirmarán al coordinar tu pedido.</small>
+        </div>
+        <div class="order-total"><span>Total estimado</span><strong id="checkout-total">$0</strong></div><button class="button button-dark checkout-button" type="submit">Enviar solicitud de pedido <span>→</span></button>
+        <small class="form-disclaimer">Este prototipo no procesa pagos ni envía datos a una tienda real.</small>
+      </form>
+    </dialog>
+
+    <section class="chat-panel" id="chat-panel" aria-label="Asistente de El Príncipe" hidden>
+      <div class="chat-header"><span class="chat-avatar">👑</span><span><strong>Asistente Príncipe</strong><small><i></i> En línea · Te ayudamos a comprar</small></span><button id="chat-close" aria-label="Cerrar chat">❌</button></div>
+      <div class="chat-messages" id="chat-messages" aria-live="polite"><div class="chat-message bot-message"><span class="chat-bot-mark">👑</span><p>¡Hola! 👋 Soy el asistente de El Príncipe. ¿En qué puedo ayudarte hoy?</p></div><div class="quick-replies"><button data-chat-action="products">Ver productos</button><button data-chat-action="branches">Consultar sedes</button><button data-chat-action="order">Hacer un pedido</button></div></div>
+      <form class="chat-form" id="chat-form"><input id="chat-input" autocomplete="off" placeholder="Escribe tu mensaje..." aria-label="Escribe tu mensaje"><button type="submit" aria-label="Enviar mensaje">↑</button></form>
+      <div class="chat-footnote">Asistente de demostración · El Príncipe</div>
+    </section>
+    <button class="chat-launcher" id="chat-launcher" aria-label="Abrir chat de ayuda"><span class="launcher-icon">✳</span><span>¿Te ayudamos?</span><i></i></button>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>

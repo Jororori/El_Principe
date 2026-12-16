@@ -1,0 +1,43 @@
+# El Príncipe
+
+Tienda web de demostración con React, Express, PostgreSQL y Docker. El catálogo es público y puede comprarse como invitado; las cuentas de cliente son opcionales. El personal debe iniciar sesión para consultar y modificar inventario.
+
+## Ejecutar con Docker
+
+1. Copia `.env.example` como `.env`.
+2. Cambia `POSTGRES_PASSWORD`, `SESSION_SECRET` y `ADMIN_PASSWORD` por valores propios. La clave de administrador debe tener al menos 12 caracteres.
+3. Desde esta carpeta ejecuta:
+
+   ```sh
+   docker compose up --build
+   ```
+
+4. Abre `http://localhost:8080`. El acceso de personal usa `ADMIN_EMAIL` y `ADMIN_PASSWORD` del `.env`.
+
+El catálogo de demostración y las sedes Centro, Norte y Sur se crean automáticamente al iniciar la API. El inventario actualizado y los pedidos se guardan en PostgreSQL.
+
+## Desarrollo local
+
+Requiere Node.js 20+ y PostgreSQL con una base y un usuario creados. Configura en `.env` las variables PG* de tu instancia (o `DATABASE_URL`) y ejecuta:
+
+```sh
+npm install
+npm run dev
+```
+
+La aplicación de Vite estará en `http://localhost:5173` y enviará `/api` a Express en el puerto 4000. También están disponibles `npm test` y `npm run build`.
+
+## Funcionalidad
+
+- Catálogo público con búsqueda, filtro por marca, orden por precio y existencias combinadas de las tres sedes.
+- Carrito y pedidos para invitados; el registro e inicio de sesión de clientes son opcionales.
+- Inicio de sesión obligatorio para empleados y panel de inventario por sede.
+- Gestión de catálogo para el personal: crear productos asociados a una sede y stock inicial, editar sus datos y activarlos o deshabilitarlos sin borrar su inventario.
+- Importación/exportación Excel de inventario por sede. La primera hoja debe tener las columnas `CODIGO`, `UNIDAD_MEDIDA`, `NOMBRE_PRODUCTO`, `COSTO_INC_IGV`, `PRECIO_VENTA` y `STOCK`; `index` es opcional. El panel permite descargar una plantilla con ejemplos y revisar el archivo antes de confirmar.
+- Al importar, `CODIGO` identifica el producto y el stock reemplaza solo las cantidades de la sede seleccionada. En productos existentes se actualizan nombre, unidad y precio (compartidos en el catálogo); el costo se actualiza si la celda trae un valor y se conserva si está vacía. Se conservan marca, categoría, descripción, imagen y estado. Los productos nuevos usan la marca `El Príncipe` y la categoría `Limpieza`.
+- Imágenes de producto JPG, PNG o WebP de hasta 5 MB, guardadas en el volumen Docker persistente `product_uploads`.
+- Chat de demostración basado en el catálogo, con consultas de productos y acceso al carrito. No usa servicios externos ni procesa pagos.
+- Los pedidos de recojo descuentan existencias de la sede elegida; los de delivery se asignan entre sedes con stock.
+
+Antes de publicar en producción, configura secretos robustos, TLS y el dominio definitivo. La cuenta inicial de personal se crea solo si `ADMIN_EMAIL` y `ADMIN_PASSWORD` están configurados.
+Cuando TLS esté habilitado, establece también `COOKIE_SECURE=true` para proteger la cookie de sesión.
