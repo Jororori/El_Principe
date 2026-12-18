@@ -88,3 +88,31 @@ CREATE TABLE IF NOT EXISTS order_allocations (
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   PRIMARY KEY (order_item_id, branch_id)
 );
+
+DROP TABLE IF EXISTS whatsapp_order_notifications;
+DROP TABLE IF EXISTS whatsapp_inbound_messages;
+DROP TABLE IF EXISTS whatsapp_conversations;
+
+CREATE TABLE IF NOT EXISTS chat_conversations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  visitor_key UUID NOT NULL UNIQUE,
+  account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  customer_name TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'needs_staff', 'resolved')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS chat_conversations_updated_at_idx
+  ON chat_conversations (updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  conversation_id UUID NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE,
+  sender TEXT NOT NULL CHECK (sender IN ('customer', 'bot', 'staff')),
+  body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 2000),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS chat_messages_conversation_idx
+  ON chat_messages (conversation_id, id);

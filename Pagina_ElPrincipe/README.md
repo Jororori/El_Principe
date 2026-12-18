@@ -14,7 +14,7 @@ Tienda web de demostración con React, Express, PostgreSQL y Docker. El catálog
 
 4. Abre `http://localhost:8080`. El acceso de personal usa `ADMIN_EMAIL` y `ADMIN_PASSWORD` del `.env`.
 
-El catálogo de demostración y las sedes Centro, Norte y Sur se crean automáticamente al iniciar la API. El inventario actualizado y los pedidos se guardan en PostgreSQL.
+Las sedes Centro, Norte y Sur se inicializan al iniciar la API. No se cargan productos de demostración: importa el catálogo real desde el panel de administración. El inventario y los pedidos se guardan en PostgreSQL.
 
 ## Desarrollo local
 
@@ -37,8 +37,12 @@ La aplicación de Vite estará en `http://localhost:5173` y enviará `/api` a Ex
 - Importación/exportación Excel de inventario por sede. La primera hoja debe tener las columnas `CODIGO`, `UNIDAD_MEDIDA`, `NOMBRE_PRODUCTO`, `COSTO_INC_IGV`, `PRECIO_VENTA` y `STOCK`; `index` es opcional. El panel permite descargar una plantilla con ejemplos y revisar el archivo antes de confirmar.
 - Al importar, `CODIGO` identifica el producto y el stock reemplaza solo las cantidades de la sede seleccionada. En productos existentes se actualizan nombre, unidad y precio (compartidos en el catálogo); el costo se actualiza si la celda trae un valor y se conserva si está vacía. Se conservan marca, categoría, descripción, imagen y estado. Los productos nuevos usan la marca `El Príncipe` y la categoría `Limpieza`.
 - Imágenes de producto JPG, PNG o WebP de hasta 5 MB, guardadas en el volumen Docker persistente `product_uploads`.
-- Chat de demostración basado en el catálogo, con consultas de productos y acceso al carrito. No usa servicios externos ni procesa pagos.
+- Chatbot guiado por botones para consultar productos y sedes, agregar productos al carrito y derivar solicitudes al personal. El historial persiste y el equipo puede responder desde administración; no usa servicios de IA externos ni requiere escribir mensajes.
 - Los pedidos de recojo descuentan existencias de la sede elegida; los de delivery se asignan entre sedes con stock.
 
 Antes de publicar en producción, configura secretos robustos, TLS y el dominio definitivo. La cuenta inicial de personal se crea solo si `ADMIN_EMAIL` y `ADMIN_PASSWORD` están configurados.
 Cuando TLS esté habilitado, establece también `COOKIE_SECURE=true` para proteger la cookie de sesión.
+
+## Asistente de chat
+
+El asistente de la tienda funciona con reglas locales y datos del catálogo. El cliente navega sus opciones mediante botones para consultar productos, marcas, precios, existencias y sedes; agregar productos al carrito; abrir el carrito; o solicitar atención del personal. No hay un campo para escribir mensajes. Las conversaciones se guardan en PostgreSQL y el personal puede responder desde la pestaña **Conversaciones** del panel de administración y marcar solicitudes como atendidas.

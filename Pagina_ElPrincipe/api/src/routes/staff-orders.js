@@ -61,7 +61,7 @@ router.get("/", async (_req, res, next) => {
          SELECT jsonb_agg(
            jsonb_build_object('branchId', b.id, 'branchName', b.name, 'quantity', oa.quantity)
            ORDER BY b.name
-         ) AS rows
+         ) AS branch_rows
          FROM order_allocations oa
          JOIN branches b ON b.id = oa.branch_id
          WHERE oa.order_item_id = oi.id

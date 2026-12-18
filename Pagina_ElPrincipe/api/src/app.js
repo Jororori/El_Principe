@@ -7,6 +7,7 @@ import helmet from "helmet";
 import { pool } from "./db.js";
 import authRoutes from "./routes/auth.js";
 import catalogRoutes from "./routes/catalog.js";
+import chatRoutes from "./routes/chat.js";
 import orderRoutes from "./routes/orders.js";
 import staffRoutes from "./routes/staff.js";
 
@@ -36,6 +37,7 @@ app.use(session({
 
 app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
 app.use("/api/auth", authRoutes);
+app.use("/api/chat", chatRoutes);
 app.use("/api", catalogRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/staff", staffRoutes);

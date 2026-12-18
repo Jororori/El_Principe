@@ -3,11 +3,13 @@ import { requireEmployee } from "../auth.js";
 import { pool } from "../db.js";
 import productRoutes from "./staff-products.js";
 import orderRoutes from "./staff-orders.js";
+import chatRoutes from "./staff-chat.js";
 
 const router = Router();
 router.use(requireEmployee);
 router.use(productRoutes);
 router.use("/orders", orderRoutes);
+router.use("/chats", chatRoutes);
 
 router.get("/inventory", async (_req, res, next) => {
   try {

@@ -11,6 +11,12 @@ const orderStatusLabels = {
   completed: "Completado",
   cancelled: "Cancelado",
 };
+const mainChatChoices = [
+  { label: "Ver productos", option: { type: "catalog" } },
+  { label: "Consultar sedes", option: { type: "branches" } },
+  { label: "Abrir carrito", option: { type: "open_cart" } },
+  { label: "Hablar con personal", option: { type: "staff" } },
+];
 
 async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
@@ -36,6 +42,21 @@ function readCart() {
   }
 }
 
+function readChatVisitorKey() {
+  const stored = localStorage.getItem("elprincipe.chatVisitorKey");
+  if (stored && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(stored)) {
+    return stored;
+  }
+  const key = crypto.randomUUID();
+  localStorage.setItem("elprincipe.chatVisitorKey", key);
+  return key;
+}
+
+function appendUniqueMessages(current, incoming) {
+  const known = new Set(current.map((message) => String(message.id)));
+  return [...current, ...incoming.filter((message) => !known.has(String(message.id)))];
+}
+
 function App() {
   const [products, setProducts] = useState([]);
   const [branches, setBranches] = useState([]);
@@ -46,6 +67,7 @@ function App() {
   const [brand, setBrand] = useState("all");
   const [branchView, setBranchView] = useState("all");
   const [sort, setSort] = useState("featured");
+  const [selectedProductId, setSelectedProductId] = useState(null);
   const [viewMode, setViewMode] = useState(() => localStorage.getItem("elprincipe.view") === "list" ? "list" : "grid");
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem("elprincipe.theme") === "dark");
   const [page, setPage] = useState("shop");
@@ -53,6 +75,11 @@ function App() {
   const [staffProducts, setStaffProducts] = useState([]);
   const [staffTab, setStaffTab] = useState("orders");
   const [staffOrders, setStaffOrders] = useState([]);
+  const [staffConversations, setStaffConversations] = useState([]);
+  const [activeConversationId, setActiveConversationId] = useState("");
+  const [staffChatMessages, setStaffChatMessages] = useState([]);
+  const [staffChatReply, setStaffChatReply] = useState("");
+  const [staffChatBusy, setStaffChatBusy] = useState(false);
   const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("all");
   const [orderStatusEdits, setOrderStatusEdits] = useState({});
@@ -81,10 +108,11 @@ function App() {
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatInput, setChatInput] = useState("");
-  const [messages, setMessages] = useState([
-    { from: "bot", text: "¡Hola! Soy el asistente de El Príncipe. Pregúntame por un producto o te ayudo a armar tu pedido." },
-  ]);
+  const [chatChoices, setChatChoices] = useState(mainChatChoices);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatVisitorKey] = useState(readChatVisitorKey);
+  const [messages, setMessages] = useState([]);
+  const chatMessagesRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -97,10 +125,78 @@ function App() {
 
   useEffect(() => {
     Promise.all([refreshCatalog(), api("/auth/me")])
-      .then(([, sessionResult]) => setAccount(sessionResult.account))
+      .then(([, sessionResult]) => {
+        setAccount(sessionResult.account);
+      })
       .catch((error) => setLoadError(error.message))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!chatOpen || page !== "shop") return undefined;
+    let active = true;
+    const loadMessages = async () => {
+      try {
+        const after = messages.length ? messages[messages.length - 1].id : "0";
+        const result = await api(`/chat/${chatVisitorKey}/messages?after=${encodeURIComponent(after)}`);
+        if (!active || !result.messages.length) return;
+        setMessages((current) => appendUniqueMessages(current, result.messages));
+      } catch (error) {
+        if (active) setNotice(error.message);
+      }
+    };
+    loadMessages();
+    const timer = window.setInterval(loadMessages, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [chatOpen, chatVisitorKey, page, messages]);
+
+  useEffect(() => {
+    if (chatMessagesRef.current) chatMessagesRef.current.scrollTop = chatMessagesRef.current.scrollHeight;
+  }, [messages, chatOpen]);
+
+  useEffect(() => {
+    if (page !== "staff" || staffTab !== "chats" || account?.role !== "employee") return undefined;
+    let active = true;
+    const refreshConversations = async () => {
+      try {
+        const result = await api("/staff/chats");
+        if (!active) return;
+        setStaffConversations(result.conversations);
+        setActiveConversationId((current) => current || result.conversations[0]?.id || "");
+      } catch (error) {
+        if (active) setNotice(error.message);
+      }
+    };
+    refreshConversations();
+    const timer = window.setInterval(refreshConversations, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [page, staffTab, account?.role]);
+
+  useEffect(() => {
+    if (page !== "staff" || staffTab !== "chats" || account?.role !== "employee" || !activeConversationId) return undefined;
+    let active = true;
+    const loadMessages = async () => {
+      try {
+        const result = await api(`/staff/chats/${activeConversationId}/messages`);
+        if (!active) return;
+        setStaffChatMessages((current) => appendUniqueMessages(current, result.messages));
+      } catch (error) {
+        if (active) setNotice(error.message);
+      }
+    };
+    loadMessages();
+    const timer = window.setInterval(loadMessages, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [page, staffTab, account, activeConversationId]);
 
   useEffect(() => {
     localStorage.setItem("elprincipe.cart", JSON.stringify(cart));
@@ -124,6 +220,15 @@ function App() {
     if (!productBranchId && branches.length) setProductBranchId(branches[0].id);
   }, [branches, productBranchId]);
 
+  useEffect(() => {
+    if (!selectedProductId) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setSelectedProductId(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [selectedProductId]);
+
   const brands = useMemo(() => [...new Set(products.map((product) => product.brand))].sort((a, b) => a.localeCompare(b, "es")), [products]);
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("es");
@@ -145,6 +250,9 @@ function App() {
   );
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
   const cartTotal = cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const selectedProduct = products.find((product) => product.id === selectedProductId) ?? null;
+  const selectedProductStock = selectedProduct ? availableStock(selectedProduct) : 0;
+  const activeStaffConversation = staffConversations.find((conversation) => conversation.id === activeConversationId) ?? null;
 
   function availableStock(product, branchId = branchView) {
     if (branchId !== "all") return Number(product.stock_by_branch[branchId] || 0);
@@ -198,7 +306,7 @@ function App() {
       setAuthPassword("");
       setNotice(result.account.role === "employee" ? "Sesión de personal iniciada." : "Tu cuenta está lista.");
       if (result.account.role === "employee" && page === "staff") {
-        await Promise.all([loadInventory(), loadStaffProducts(), loadStaffOrders()]);
+        await Promise.all([loadInventory(), loadStaffProducts(), loadStaffOrders(), loadStaffChats()]);
       }
     } catch (error) {
       setNotice(error.message);
@@ -222,7 +330,7 @@ function App() {
   async function openStaff() {
     setPage("staff");
     if (account?.role === "employee") {
-      await Promise.all([loadInventory(), loadStaffProducts(), loadStaffOrders()]);
+      await Promise.all([loadInventory(), loadStaffProducts(), loadStaffOrders(), loadStaffChats()]);
     } else {
       openAuth("employee");
     }
@@ -255,6 +363,63 @@ function App() {
     } catch (error) {
       if (error.message.includes("Inicia sesión")) openAuth("employee");
       else setNotice(error.message);
+    }
+  }
+
+  async function loadStaffChats() {
+    try {
+      const result = await api("/staff/chats");
+      setStaffConversations(result.conversations);
+      setActiveConversationId((current) => current || result.conversations[0]?.id || "");
+    } catch (error) {
+      if (error.message.includes("Inicia sesión")) openAuth("employee");
+      else setNotice(error.message);
+    }
+  }
+
+  async function selectStaffConversation(conversationId) {
+    setActiveConversationId(conversationId);
+    setStaffChatMessages([]);
+    try {
+      const result = await api(`/staff/chats/${conversationId}/messages`);
+      setStaffChatMessages(result.messages);
+    } catch (error) {
+      setNotice(error.message);
+    }
+  }
+
+  async function sendStaffChatReply(event) {
+    event.preventDefault();
+    const text = staffChatReply.trim();
+    if (!text || !activeConversationId) return;
+    setStaffChatBusy(true);
+    try {
+      const result = await api(`/staff/chats/${activeConversationId}/messages`, {
+        method: "POST",
+        body: JSON.stringify({ text }),
+      });
+      setStaffChatMessages((current) => appendUniqueMessages(current, [result.message]));
+      setStaffChatReply("");
+      await loadStaffChats();
+    } catch (error) {
+      setNotice(error.message);
+    } finally {
+      setStaffChatBusy(false);
+    }
+  }
+
+  async function updateChatStatus(conversation, status) {
+    try {
+      const result = await api(`/staff/chats/${conversation.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setStaffConversations((current) => current.map((item) =>
+        item.id === conversation.id ? { ...item, status: result.conversation.status } : item,
+      ));
+      setNotice(status === "resolved" ? "Conversación marcada como atendida." : "Estado de conversación actualizado.");
+    } catch (error) {
+      setNotice(error.message);
     }
   }
 
@@ -470,41 +635,36 @@ function App() {
     }
   }
 
-  function respondToChat(rawText) {
-    const text = rawText.trim();
-    if (!text) return;
-    const normalized = text.toLocaleLowerCase("es");
-    setMessages((current) => [...current, { from: "user", text }]);
-    setChatInput("");
-
-    let response;
-    if (/(sede|tienda|direccion|dirección)/.test(normalized)) {
-      response = branches.length
-        ? `Tenemos estas sedes: ${branches.map((branch) => branch.name).join(", ")}. Al hacer el pedido puedes elegir recojo en una sede o delivery.`
-        : "Puedes elegir recojo en sede o delivery al finalizar tu pedido.";
-    } else if (/(pedido|pedir|comprar|carrito|agregar|agrega|quiero)/.test(normalized) && !products.some((product) => normalized.includes(product.name.toLocaleLowerCase("es")))) {
-      setChatOpen(false);
-      setCartOpen(true);
-      response = "¡Claro! Abre el catálogo y agrega los productos que necesitas. Desde el carrito puedes elegir recojo o delivery y enviar el pedido.";
-    } else {
-      const match = products.find((product) =>
-        normalized.includes(product.name.toLocaleLowerCase("es"))
-        || normalized.includes(product.brand.toLocaleLowerCase("es")),
-      );
-      if (match) {
-        const stockDetails = branches.map((branch) => `${branch.name}: ${match.stock_by_branch[branch.id] || 0}`).join(" · ");
-        const wantsOrder = /(pedido|pedir|comprar|agregar|agrega|quiero)/.test(normalized);
-        if (wantsOrder && match.stockTotal > 0) {
-          setCart((current) => ({ ...current, [match.id]: Math.min((current[match.id] || 0) + 1, match.stockTotal) }));
-          response = `${match.name} se agregó a tu carrito. Cuesta ${money.format(match.price)}. ${stockDetails}. Abre el carrito para completar tu pedido.`;
-        } else {
-          response = `${match.name}: ${match.description} Marca ${match.brand}; ${money.format(match.price)}. ${stockDetails}.`;
+  async function selectChatOption(option) {
+    if (chatBusy) return;
+    setChatBusy(true);
+    try {
+      const result = await api(`/chat/${chatVisitorKey}/messages`, {
+        method: "POST",
+        body: JSON.stringify({ option }),
+      });
+      setMessages((current) => appendUniqueMessages(current, result.messages));
+      setChatChoices(result.choices?.length ? result.choices : mainChatChoices);
+      if (result.action?.type === "add_to_cart") {
+        const product = products.find((item) => item.id === result.action.productId);
+        if (product) {
+          setCart((current) => ({
+            ...current,
+            [product.id]: Math.min((current[product.id] || 0) + result.action.quantity, product.stockTotal, 99),
+          }));
+          setNotice(`${product.name} se agregó al carrito.`);
         }
-      } else {
-        response = "Puedo ayudarte a consultar productos, marcas, precios y existencias. También puedes escribir el nombre de un producto o abrir el carrito para terminar tu pedido.";
+      } else if (result.action?.type === "open_cart") {
+        setChatOpen(false);
+        setCartOpen(true);
+      } else if (result.action?.type === "browse_catalog") {
+        document.querySelector("#catalogo")?.scrollIntoView({ behavior: "smooth" });
       }
+    } catch (error) {
+      setNotice(error.message);
+    } finally {
+      setChatBusy(false);
     }
-    setMessages((current) => [...current, { from: "bot", text: response }]);
   }
 
   const inventoryRows = useMemo(() => inventory.filter((row) => {
@@ -570,8 +730,8 @@ function App() {
               {filteredProducts.map((product) => {
                 const stock = availableStock(product);
                 return <article className={`product-card${stock === 0 ? " out-of-stock" : ""}`} key={product.id}>
-                  <div className="product-art" style={{ "--product-color": product.color }}>{product.image_url ? <img className="product-image" src={product.image_url} alt={product.name} /> : <span className="product-symbol">{product.category === "Cocina" ? "✦" : product.category === "Baño" ? "◈" : "✧"}</span>}{product.tag && <span className="product-tag">{product.tag}</span>}</div>
-                  <div className="product-content"><span className="product-brand">{product.brand}</span><h3>{product.name}</h3><p className="product-description">{product.description}</p><div className="product-meta"><strong>{money.format(product.price)}</strong><span className={stock ? "stock-label" : "stock-label sold-out"}>{stock ? `${stock} disponibles` : "Agotado"}</span></div><div className="product-actions"><button className="add-button" onClick={() => addToCart(product)} disabled={stock === 0} aria-label={stock === 0 ? `${product.name} agotado` : `Agregar ${product.name} al carrito`}>🛒 <span>Agregar</span></button><button className="details-button" onClick={() => { setChatOpen(true); respondToChat(product.name); }} aria-label={`Consultar ${product.name}`}>＋</button></div></div>
+                  <button className="product-art" type="button" style={{ "--product-color": product.color }} onClick={() => setSelectedProductId(product.id)} aria-label={`Ver detalles de ${product.name}`}>{product.image_url ? <img className="product-image" src={product.image_url} alt="" /> : <span className="product-symbol">{product.category === "Cocina" ? "✦" : product.category === "Baño" ? "◈" : "✧"}</span>}{product.tag && <span className="product-tag">{product.tag}</span>}</button>
+                  <div className="product-content"><span className="product-brand">{product.brand}</span><h3><button className="product-title-button" type="button" onClick={() => setSelectedProductId(product.id)}>{product.name}</button></h3><p className="product-description">{product.description}</p><div className="product-meta"><strong>{money.format(product.price)}</strong><span className={stock ? "stock-label" : "stock-label sold-out"}>{stock ? `${stock} disponibles` : "Agotado"}</span></div><div className="product-actions"><button className="add-button" onClick={() => addToCart(product)} disabled={stock === 0} aria-label={stock === 0 ? `${product.name} agotado` : `Agregar ${product.name} al carrito`}>🛒 <span>Agregar</span></button><button className="details-button" onClick={() => setSelectedProductId(product.id)} aria-label={`Ver detalles de ${product.name}`}>＋</button></div></div>
                 </article>;
               })}
             </div> : <div className="empty-results"><strong>No encontramos productos</strong><p>Prueba otra búsqueda o marca.</p></div>}
@@ -584,10 +744,41 @@ function App() {
           {account?.role === "employee" ? <>
             <div className="staff-tabs" role="tablist" aria-label="Administración de tienda">
               <button type="button" role="tab" aria-selected={staffTab === "orders"} className={staffTab === "orders" ? "active" : ""} onClick={() => setStaffTab("orders")}>Pedidos · CRM ({staffOrders.length})</button>
+              <button type="button" role="tab" aria-selected={staffTab === "chats"} className={staffTab === "chats" ? "active" : ""} onClick={() => { setStaffTab("chats"); loadStaffChats(); }}>Conversaciones ({staffConversations.filter((conversation) => conversation.status === "needs_staff").length})</button>
               <button type="button" role="tab" aria-selected={staffTab === "inventory"} className={staffTab === "inventory" ? "active" : ""} onClick={() => setStaffTab("inventory")}>Inventario por sede</button>
               <button type="button" role="tab" aria-selected={staffTab === "products"} className={staffTab === "products" ? "active" : ""} onClick={() => setStaffTab("products")}>Productos ({staffProducts.length})</button>
             </div>
-            {staffTab === "orders" ? <>
+            {staffTab === "chats" ? <>
+              <div className="staff-heading"><div><span className="eyebrow">ATENCIÓN AL CLIENTE</span><h1>Conversaciones<span>.</span></h1><p>Consulta los mensajes del chatbot y responde directamente desde el panel.</p></div><button className="save-button" onClick={loadStaffChats}>Actualizar conversaciones</button></div>
+              <div className="staff-chat-layout">
+                <aside className="staff-chat-list" aria-label="Lista de conversaciones">
+                  {staffConversations.map((conversation) => (
+                    <button className={`staff-chat-preview${conversation.id === activeConversationId ? " active" : ""}`} key={conversation.id} onClick={() => selectStaffConversation(conversation.id)}>
+                      <span className="staff-chat-preview-top"><strong>{conversation.customer_name}</strong><small>{conversation.status === "needs_staff" ? "Requiere atención" : conversation.status === "resolved" ? "Atendida" : "Abierta"}</small></span>
+                      <span className="staff-chat-preview-message">{conversation.last_message}</span>
+                      <span className="staff-chat-preview-date">{new Date(conversation.updated_at).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" })}</span>
+                    </button>
+                  ))}
+                  {!staffConversations.length && <div className="empty-results">Aún no hay conversaciones.</div>}
+                </aside>
+                <section className="staff-chat-thread" aria-label="Mensajes de la conversación">
+                  {activeStaffConversation ? <>
+                    <div className="staff-chat-thread-heading">
+                      <div><strong>{activeStaffConversation.customer_name}</strong>{activeStaffConversation.customer_email && <small>{activeStaffConversation.customer_email}</small>}</div>
+                      <button className="save-button" onClick={() => updateChatStatus(activeStaffConversation, activeStaffConversation.status === "resolved" ? "open" : "resolved")}>{activeStaffConversation.status === "resolved" ? "Reabrir" : "Marcar atendida"}</button>
+                    </div>
+                    <div className="staff-chat-messages">
+                      {staffChatMessages.map((message) => <article className={`staff-chat-message ${message.sender}`} key={message.id}><strong>{message.sender === "customer" ? activeStaffConversation.customer_name : message.sender === "staff" ? "Personal" : "Asistente"}</strong><p>{message.body}</p><small>{new Date(message.created_at).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" })}</small></article>)}
+                      {!staffChatMessages.length && <div className="empty-results">Cargando mensajes…</div>}
+                    </div>
+                    <form className="staff-chat-reply" onSubmit={sendStaffChatReply}>
+                      <input value={staffChatReply} onChange={(event) => setStaffChatReply(event.target.value)} maxLength={2000} placeholder="Escribe una respuesta para el cliente…" aria-label="Respuesta del personal" />
+                      <button className="button primary" disabled={staffChatBusy || !staffChatReply.trim()}>{staffChatBusy ? "Enviando…" : "Responder"}</button>
+                    </form>
+                  </> : <div className="empty-results">Selecciona una conversación para ver los mensajes.</div>}
+                </section>
+              </div>
+            </> : staffTab === "orders" ? <>
               <div className="staff-heading"><div><span className="eyebrow">RELACIÓN CON CLIENTES</span><h1>Pedidos de clientes<span>.</span></h1><p>Consulta los productos solicitados, datos de contacto y estado de cada pedido.</p></div><button className="save-button" onClick={loadStaffOrders}>Actualizar pedidos</button></div>
               <div className="crm-summary">
                 <article><span>Pedidos recientes</span><strong>{staffOrders.length}</strong></article>
@@ -673,15 +864,44 @@ function App() {
 
       <footer className="site-footer"><span className="brand-name">el príncipe<small>HOGAR & LIMPIEZA</small></span><span>Hecho para que tu hogar se sienta bien.</span><span>© {new Date().getFullYear()} El Príncipe</span></footer>
 
+      {selectedProduct && <div className="overlay modal-overlay product-detail-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedProductId(null); }}>
+        <section className="modal product-detail-modal" role="dialog" aria-modal="true" aria-labelledby="product-detail-title">
+          <button type="button" className="close-button product-detail-close" onClick={() => setSelectedProductId(null)} aria-label="Cerrar detalles">×</button>
+          <div className="product-detail-art">{selectedProduct.image_url ? <img src={selectedProduct.image_url} alt={selectedProduct.name} /> : <span className="product-symbol" style={{ "--product-color": selectedProduct.color }}>{selectedProduct.category === "Cocina" ? "✦" : selectedProduct.category === "Baño" ? "◈" : "✧"}</span>}</div>
+          <div className="product-detail-copy">
+            <span className="eyebrow">{selectedProduct.brand} · {selectedProduct.category}</span>
+            <h2 id="product-detail-title">{selectedProduct.name}</h2>
+            {selectedProduct.tag && <span className="product-tag detail-product-tag">{selectedProduct.tag}</span>}
+            <p>{selectedProduct.description || "Consulta con nosotros si necesitas más información sobre este producto."}</p>
+            <div className="product-detail-purchase">
+              <strong className="product-detail-price">{money.format(selectedProduct.price)}</strong>
+              <span className={`product-detail-stock${selectedProductStock ? "" : " sold-out"}`}>{selectedProductStock ? `${selectedProductStock} disponibles${branchView !== "all" ? " en esta vista" : ""}` : "Agotado"}</span>
+              <button className="button primary full-width product-detail-add" type="button" disabled={selectedProductStock === 0} onClick={() => { addToCart(selectedProduct); setSelectedProductId(null); }}>🛒 Agregar al carrito</button>
+            </div>
+          </div>
+        </section>
+      </div>}
+
       {cartOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false); }}><aside className="side-panel cart-panel" aria-label="Tu carrito"><div className="panel-heading"><div><span className="eyebrow">TU COMPRA</span><h2>Mi carrito ({cartCount})</h2></div><button className="close-button" onClick={() => setCartOpen(false)} aria-label="Cerrar carrito">×</button></div>
         {cartItems.length ? <><div className="cart-lines">{cartItems.map(({ product, quantity }) => <article className="cart-line" key={product.id}><div className="cart-product-icon">✧</div><div className="cart-line-info"><strong>{product.name}</strong><small>{money.format(product.price)} · {product.stockTotal} disponibles</small><div className="quantity-control"><button onClick={() => changeQuantity(product.id, -1)} aria-label={`Quitar una unidad de ${product.name}`}>−</button><span>{quantity}</span><button onClick={() => changeQuantity(product.id, 1)} disabled={quantity >= product.stockTotal} aria-label={`Agregar una unidad de ${product.name}`}>+</button></div></div><strong>{money.format(product.price * quantity)}</strong></article>)}</div><div className="cart-summary"><div><span>Subtotal</span><strong>{money.format(cartTotal)}</strong></div><p>El costo del delivery se confirma al coordinar el pedido.</p><button className="button primary full-width" onClick={() => { setCheckout((current) => ({ ...current, name: current.name || (account?.role === "customer" ? account.name : "") })); setCheckoutOpen(true); }}>Continuar con mi pedido →</button></div></> : <div className="empty-cart"><span>🛒</span><strong>Tu carrito está esperando</strong><p>Agrega tus productos favoritos y los verás aquí.</p><button className="button primary" onClick={() => setCartOpen(false)}>Ver productos</button></div>}</aside></div>}
 
-      {checkoutOpen && <div className="overlay modal-overlay"><form className="modal checkout-modal" onSubmit={submitOrder}><button type="button" className="close-button modal-x" onClick={() => setCheckoutOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">UN ÚLTIMO PASO</span><h2>Prepara tu pedido<span>.</span></h2><p>Déjanos tus datos y te contactaremos para coordinarlo.</p><label>Tu nombre<input required minLength="2" maxLength="70" value={checkout.name} onChange={(event) => setCheckout({ ...checkout, name: event.target.value })} autoComplete="name" /></label><label>Teléfono o WhatsApp<input required minLength="7" maxLength="24" type="tel" value={checkout.phone} onChange={(event) => setCheckout({ ...checkout, phone: event.target.value })} autoComplete="tel" /></label><label>Forma de entrega<select value={checkout.fulfillment} onChange={(event) => setCheckout({ ...checkout, fulfillment: event.target.value })}><option value="pickup">Recojo en sede</option><option value="delivery">Delivery a domicilio</option></select></label>{checkout.fulfillment === "pickup" ? <label>¿Dónde quieres recogerlo?<select required value={checkout.branchId} onChange={(event) => setCheckout({ ...checkout, branchId: event.target.value })}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label> : <><label>Dirección de entrega<input required minLength="5" maxLength="120" value={checkout.address} onChange={(event) => setCheckout({ ...checkout, address: event.target.value })} autoComplete="street-address" /></label><label>Distrito o zona<input required minLength="2" maxLength="70" value={checkout.district} onChange={(event) => setCheckout({ ...checkout, district: event.target.value })} /></label><label>Referencia (opcional)<input maxLength="120" value={checkout.reference} onChange={(event) => setCheckout({ ...checkout, reference: event.target.value })} /></label><small>La cobertura y el costo del delivery se confirmarán al coordinar tu pedido.</small></>}<div className="order-total"><span>Total estimado</span><strong>{money.format(cartTotal)}</strong></div><button className="button primary full-width" disabled={busy}>{busy ? "Enviando…" : "Enviar solicitud de pedido →"}</button><small>Este prototipo no procesa pagos.</small></form></div>}
+      {checkoutOpen && <div className="overlay modal-overlay"><form className="modal checkout-modal" onSubmit={submitOrder}><button type="button" className="close-button modal-x" onClick={() => setCheckoutOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">UN ÚLTIMO PASO</span><h2>Prepara tu pedido<span>.</span></h2><p>Déjanos tus datos y te contactaremos para coordinarlo.</p><label>Tu nombre<input required minLength="2" maxLength="70" value={checkout.name} onChange={(event) => setCheckout({ ...checkout, name: event.target.value })} autoComplete="name" /></label><label>Teléfono de contacto<input required minLength="7" maxLength="24" type="tel" value={checkout.phone} onChange={(event) => setCheckout({ ...checkout, phone: event.target.value })} autoComplete="tel" /></label><label>Forma de entrega<select value={checkout.fulfillment} onChange={(event) => setCheckout({ ...checkout, fulfillment: event.target.value })}><option value="pickup">Recojo en sede</option><option value="delivery">Delivery a domicilio</option></select></label>{checkout.fulfillment === "pickup" ? <label>¿Dónde quieres recogerlo?<select required value={checkout.branchId} onChange={(event) => setCheckout({ ...checkout, branchId: event.target.value })}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label> : <><label>Dirección de entrega<input required minLength="5" maxLength="120" value={checkout.address} onChange={(event) => setCheckout({ ...checkout, address: event.target.value })} autoComplete="street-address" /></label><label>Distrito o zona<input required minLength="2" maxLength="70" value={checkout.district} onChange={(event) => setCheckout({ ...checkout, district: event.target.value })} /></label><label>Referencia (opcional)<input maxLength="120" value={checkout.reference} onChange={(event) => setCheckout({ ...checkout, reference: event.target.value })} /></label><small>La cobertura y el costo del delivery se confirmarán al coordinar tu pedido.</small></>}<div className="order-total"><span>Total estimado</span><strong>{money.format(cartTotal)}</strong></div><button className="button primary full-width" disabled={busy}>{busy ? "Enviando…" : "Enviar solicitud de pedido →"}</button><small>Este prototipo no procesa pagos.</small></form></div>}
 
       {authOpen && <div className="overlay modal-overlay"><form className="modal auth-modal" onSubmit={submitAuth}><button type="button" className="close-button modal-x" onClick={() => setAuthOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">{authMode === "customer" ? "TU CUENTA" : "ACCESO DE PERSONAL"}</span><h2>{authMode === "customer" ? customerAuthAction === "register" ? "Crear cuenta" : "Bienvenido de nuevo" : "Iniciar sesión"}<span>.</span></h2><p>{authMode === "customer" ? "El registro es opcional; también puedes comprar como invitado." : "El personal de tienda debe iniciar sesión para gestionar inventario."}</p>{authMode === "customer" && customerAuthAction === "register" && <label>Nombre<input required minLength="2" maxLength="70" value={authName} onChange={(event) => setAuthName(event.target.value)} autoComplete="name" /></label>}<label>Correo electrónico<input required type="email" maxLength="254" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="email" /></label><label>Contraseña<input required type="password" minLength="12" maxLength="72" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} autoComplete={authMode === "customer" && customerAuthAction === "register" ? "new-password" : "current-password"} /><small>Usa al menos 12 caracteres.</small></label><button className="button primary full-width" disabled={busy}>{busy ? "Un momento…" : authMode === "customer" && customerAuthAction === "register" ? "Crear cuenta" : "Entrar"}</button>{authMode === "customer" && <button type="button" className="text-button modal-switch" onClick={() => { setCustomerAuthAction((current) => current === "register" ? "login" : "register"); setAuthPassword(""); }}>{customerAuthAction === "register" ? "¿Ya tienes cuenta? Inicia sesión" : "¿Aún no tienes cuenta? Regístrate"}</button>}{authMode === "customer" && <button type="button" className="text-button modal-switch" onClick={() => openAuth("employee")}>¿Eres parte del personal? Inicia sesión</button>}</form></div>}
 
-      {chatOpen && <section className="chat-panel" aria-label="Asistente de El Príncipe"><div className="chat-header"><span className="chat-avatar">♛</span><div><strong>Asistente Príncipe</strong><small>Te ayudamos a comprar</small></div><button onClick={() => setChatOpen(false)} aria-label="Cerrar chat">×</button></div><div className="chat-messages" aria-live="polite">{messages.map((message, index) => <p className={`chat-message ${message.from}`} key={`${index}-${message.text}`}>{message.text}</p>)}<div className="quick-replies"><button onClick={() => respondToChat("¿Qué productos tienen?")}>Ver productos</button><button onClick={() => respondToChat("¿En qué sedes atienden?")}>Consultar sedes</button><button onClick={() => { setChatOpen(false); setCartOpen(true); }}>Hacer un pedido</button></div></div><form className="chat-form" onSubmit={(event) => { event.preventDefault(); respondToChat(chatInput); }}><input value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Pregunta por un producto…" aria-label="Escribe tu mensaje" /><button aria-label="Enviar mensaje">↑</button></form></section>}
-      {!chatOpen && <button className="chat-launcher" onClick={() => setChatOpen(true)} aria-label="Abrir chat de ayuda"><span>✳</span>¿Te ayudamos?</button>}
+      {page === "shop" && chatOpen && <section className="chat-panel" aria-label="Asistente de El Príncipe">
+        <div className="chat-header"><span className="chat-avatar">♛</span><div><strong>Asistente Príncipe</strong><small>Chatbot de la tienda</small></div><button onClick={() => setChatOpen(false)} aria-label="Cerrar chat">×</button></div>
+        <div className="chat-messages" ref={chatMessagesRef} aria-live="polite">
+          {messages.length
+            ? messages.map((message) => <p className={`chat-message ${message.sender === "customer" ? "user" : message.sender}`} key={message.id}>{message.body}</p>)
+            : <p className="chat-message bot">¡Hola! Elige una opción para consultar productos, sedes o tu carrito.</p>}
+          {chatBusy && <p className="chat-message bot">Un momento…</p>}
+          <div className="chat-options" aria-label="Opciones del chatbot">
+            {chatChoices.map((choice, index) => <button key={`${choice.label}-${index}`} onClick={() => selectChatOption(choice.option)} disabled={chatBusy}>{choice.label}</button>)}
+          </div>
+        </div>
+      </section>}
+      {page === "shop" && !chatOpen && <button className="chat-launcher" onClick={() => { setChatChoices(mainChatChoices); setChatOpen(true); }} aria-label="Abrir chat de ayuda"><span>✳</span>¿Te ayudamos?</button>}
       {notice && <div className="toast" role="status">{notice}</div>}
     </div>
   );
