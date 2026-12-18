@@ -31,8 +31,9 @@ La aplicación de Vite estará en `http://localhost:5173` y enviará `/api` a Ex
 
 - Catálogo público con búsqueda, filtro por marca, orden por precio y existencias combinadas de las tres sedes.
 - Carrito y pedidos para invitados; el registro e inicio de sesión de clientes son opcionales.
-- Inicio de sesión obligatorio para empleados y panel de inventario por sede.
-- Gestión de catálogo para el personal: crear productos asociados a una sede y stock inicial, editar sus datos y activarlos o deshabilitarlos sin borrar su inventario.
+- Inicio de sesión obligatorio para empleados y panel privado de administración de la tienda.
+- Gestión de catálogo para el personal: crear productos asociados a una sede y stock inicial, editar sus datos e imágenes, y retirarlos del catálogo sin borrar el historial de pedidos.
+- CRM de los últimos 200 pedidos: consulta de datos de contacto, productos, sede o dirección de delivery y estado; actualización del estado y cancelación con devolución de las unidades reservadas. Nombre y precio del producto quedan registrados en el pedido como referencia histórica.
 - Importación/exportación Excel de inventario por sede. La primera hoja debe tener las columnas `CODIGO`, `UNIDAD_MEDIDA`, `NOMBRE_PRODUCTO`, `COSTO_INC_IGV`, `PRECIO_VENTA` y `STOCK`; `index` es opcional. El panel permite descargar una plantilla con ejemplos y revisar el archivo antes de confirmar.
 - Al importar, `CODIGO` identifica el producto y el stock reemplaza solo las cantidades de la sede seleccionada. En productos existentes se actualizan nombre, unidad y precio (compartidos en el catálogo); el costo se actualiza si la celda trae un valor y se conserva si está vacía. Se conservan marca, categoría, descripción, imagen y estado. Los productos nuevos usan la marca `El Príncipe` y la categoría `Limpieza`.
 - Imágenes de producto JPG, PNG o WebP de hasta 5 MB, guardadas en el volumen Docker persistente `product_uploads`.

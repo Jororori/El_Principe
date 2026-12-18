@@ -85,12 +85,13 @@ router.post("/", orderLimiter, async (req, res, next) => {
 
     const productIds = order.items.map((item) => item.productId);
     const productResult = await client.query(
-      "SELECT id, price FROM products WHERE active = TRUE AND id = ANY($1::text[]) ORDER BY id",
+      "SELECT id, name, price FROM products WHERE active = TRUE AND id = ANY($1::text[]) ORDER BY id",
       [productIds],
     );
     if (productResult.rowCount !== order.items.length) {
       throw new OrderError("Uno o más productos ya no están disponibles.");
     }
+    const productsById = new Map(productResult.rows.map((product) => [product.id, product]));
     const prices = new Map(productResult.rows.map((product) => [product.id, Number(product.price)]));
     const total = order.items.reduce((sum, item) => sum + prices.get(item.productId) * item.quantity, 0);
 
@@ -132,8 +133,8 @@ router.post("/", orderLimiter, async (req, res, next) => {
       }
 
       const itemResult = await client.query(
-        "INSERT INTO order_items (order_id, product_id, quantity, unit_price) VALUES ($1, $2, $3, $4) RETURNING id",
-        [orderId, item.productId, item.quantity, prices.get(item.productId)],
+        "INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        [orderId, item.productId, productsById.get(item.productId).name, item.quantity, prices.get(item.productId)],
       );
       let remaining = item.quantity;
       for (const stock of stockResult.rows) {

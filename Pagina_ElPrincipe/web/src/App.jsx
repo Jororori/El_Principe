@@ -3,6 +3,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 const money = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" });
 const initialCheckout = { name: "", phone: "", fulfillment: "pickup", branchId: "", address: "", district: "", reference: "" };
 const initialProductForm = { sku: "", unit: "UND", name: "", description: "", brand: "", category: "Limpieza", cost: "", price: "", tag: "", color: "#048bc6", initialStock: "0" };
+const orderStatusLabels = {
+  pending: "Pendiente",
+  confirmed: "Confirmado",
+  preparing: "Preparando",
+  ready: "Listo para entrega",
+  completed: "Completado",
+  cancelled: "Cancelado",
+};
 
 async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
@@ -43,7 +51,12 @@ function App() {
   const [page, setPage] = useState("shop");
   const [inventory, setInventory] = useState([]);
   const [staffProducts, setStaffProducts] = useState([]);
-  const [staffTab, setStaffTab] = useState("inventory");
+  const [staffTab, setStaffTab] = useState("orders");
+  const [staffOrders, setStaffOrders] = useState([]);
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderStatusFilter, setOrderStatusFilter] = useState("all");
+  const [orderStatusEdits, setOrderStatusEdits] = useState({});
+  const [orderStatusBusy, setOrderStatusBusy] = useState("");
   const [inventoryBranch, setInventoryBranch] = useState("all");
   const [inventorySearch, setInventorySearch] = useState("");
   const [stockEdits, setStockEdits] = useState({});
@@ -185,7 +198,7 @@ function App() {
       setAuthPassword("");
       setNotice(result.account.role === "employee" ? "Sesión de personal iniciada." : "Tu cuenta está lista.");
       if (result.account.role === "employee" && page === "staff") {
-        await Promise.all([loadInventory(), loadStaffProducts()]);
+        await Promise.all([loadInventory(), loadStaffProducts(), loadStaffOrders()]);
       }
     } catch (error) {
       setNotice(error.message);
@@ -209,7 +222,7 @@ function App() {
   async function openStaff() {
     setPage("staff");
     if (account?.role === "employee") {
-      await Promise.all([loadInventory(), loadStaffProducts()]);
+      await Promise.all([loadInventory(), loadStaffProducts(), loadStaffOrders()]);
     } else {
       openAuth("employee");
     }
@@ -232,6 +245,42 @@ function App() {
     } catch (error) {
       if (error.message.includes("Inicia sesión")) openAuth("employee");
       else setNotice(error.message);
+    }
+  }
+
+  async function loadStaffOrders() {
+    try {
+      const result = await api("/staff/orders");
+      setStaffOrders(result.orders);
+    } catch (error) {
+      if (error.message.includes("Inicia sesión")) openAuth("employee");
+      else setNotice(error.message);
+    }
+  }
+
+  async function saveOrderStatus(order) {
+    const status = orderStatusEdits[order.id] ?? order.status;
+    if (status === order.status) return;
+    if (status === "cancelled" && !window.confirm("¿Cancelar este pedido? Las unidades reservadas volverán al inventario.")) return;
+
+    setOrderStatusBusy(order.id);
+    try {
+      const result = await api(`/staff/orders/${order.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setStaffOrders((current) => current.map((item) => item.id === order.id ? { ...item, status: result.order.status } : item));
+      setOrderStatusEdits((current) => {
+        const next = { ...current };
+        delete next[order.id];
+        return next;
+      });
+      if (status === "cancelled") await Promise.all([loadInventory(), refreshCatalog()]);
+      setNotice(`Pedido actualizado: ${orderStatusLabels[status]}.`);
+    } catch (error) {
+      setNotice(error.message);
+    } finally {
+      setOrderStatusBusy("");
     }
   }
 
@@ -467,6 +516,19 @@ function App() {
   const visibleStaffProducts = useMemo(() => staffProducts.filter((product) =>
     `${product.sku ?? ""} ${product.name} ${product.brand} ${product.category}`.toLocaleLowerCase("es").includes(productSearch.trim().toLocaleLowerCase("es")),
   ), [staffProducts, productSearch]);
+  const visibleStaffOrders = useMemo(() => staffOrders.filter((order) => {
+    const matchesStatus = orderStatusFilter === "all" || order.status === orderStatusFilter;
+    const searchable = [
+      order.id,
+      order.customer_name,
+      order.customer_phone,
+      order.customer_email ?? "",
+      order.delivery_district ?? "",
+      ...order.items.map((item) => item.name),
+    ].join(" ").toLocaleLowerCase("es");
+    const matchesSearch = searchable.includes(orderSearch.trim().toLocaleLowerCase("es"));
+    return matchesStatus && matchesSearch;
+  }), [staffOrders, orderSearch, orderStatusFilter]);
 
   if (loadError) {
     return <main className="load-error"><h1>No pudimos cargar la tienda</h1><p>{loadError}</p><button className="button primary" onClick={() => window.location.reload()}>Volver a intentar</button></main>;
@@ -484,7 +546,7 @@ function App() {
           {account ? <span className="account-name">Hola, {account.name.split(" ")[0]}</span> : <button className="text-button" onClick={() => openAuth("customer", "login")}>Ingresar</button>}
           {account && <button className="text-button logout-button" onClick={signOut}>Salir</button>}
           <button className="theme-toggle" onClick={() => setDarkMode((current) => !current)} aria-label={darkMode ? "Cambiar a tema claro" : "Cambiar a tema oscuro"} aria-pressed={darkMode}>{darkMode ? "☀" : "☾"}</button>
-          <button className="staff-link" onClick={openStaff}>Panel de tienda</button>
+          <button className="staff-link" onClick={openStaff}>Administración</button>
           {page === "shop" && <button className="cart-button" onClick={() => setCartOpen(true)} aria-label={`Abrir carrito, ${cartCount} productos`}>🛒<span>Carrito</span><b>{cartCount}</b></button>}
         </div>
       </header>
@@ -518,18 +580,53 @@ function App() {
         </main>
       ) : (
         <main className="staff-page">
-          <div className="staff-toolbar"><button className="text-button" onClick={() => setPage("shop")}>← Volver a la tienda</button><span className="staff-badge">● VISTA DE PERSONAL</span></div>
+          <div className="staff-toolbar"><button className="text-button" onClick={() => setPage("shop")}>← Volver a la tienda</button><span className="staff-badge">● ADMINISTRACIÓN</span></div>
           {account?.role === "employee" ? <>
             <div className="staff-tabs" role="tablist" aria-label="Administración de tienda">
+              <button type="button" role="tab" aria-selected={staffTab === "orders"} className={staffTab === "orders" ? "active" : ""} onClick={() => setStaffTab("orders")}>Pedidos · CRM ({staffOrders.length})</button>
               <button type="button" role="tab" aria-selected={staffTab === "inventory"} className={staffTab === "inventory" ? "active" : ""} onClick={() => setStaffTab("inventory")}>Inventario por sede</button>
               <button type="button" role="tab" aria-selected={staffTab === "products"} className={staffTab === "products" ? "active" : ""} onClick={() => setStaffTab("products")}>Productos ({staffProducts.length})</button>
             </div>
-            {staffTab === "inventory" ? <>
+            {staffTab === "orders" ? <>
+              <div className="staff-heading"><div><span className="eyebrow">RELACIÓN CON CLIENTES</span><h1>Pedidos de clientes<span>.</span></h1><p>Consulta los productos solicitados, datos de contacto y estado de cada pedido.</p></div><button className="save-button" onClick={loadStaffOrders}>Actualizar pedidos</button></div>
+              <div className="crm-summary">
+                <article><span>Pedidos recientes</span><strong>{staffOrders.length}</strong></article>
+                <article><span>Pendientes recientes</span><strong>{staffOrders.filter((order) => order.status === "pending").length}</strong></article>
+                <article><span>En preparación</span><strong>{staffOrders.filter((order) => order.status === "preparing").length}</strong></article>
+                <article><span>Completados recientes</span><strong>{staffOrders.filter((order) => order.status === "completed").length}</strong></article>
+              </div>
+              <div className="inventory-card">
+                <div className="inventory-tools crm-tools">
+                  <strong>{visibleStaffOrders.length} pedidos mostrados · últimos 200</strong>
+                  <div><select aria-label="Filtrar pedidos por estado" value={orderStatusFilter} onChange={(event) => setOrderStatusFilter(event.target.value)}><option value="all">Todos los estados</option>{Object.entries(orderStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><input value={orderSearch} onChange={(event) => setOrderSearch(event.target.value)} placeholder="Buscar cliente, teléfono o producto" aria-label="Buscar pedidos" /></div>
+                </div>
+                <div className="crm-orders">
+                  {visibleStaffOrders.map((order) => {
+                    const editedStatus = orderStatusEdits[order.id] ?? order.status;
+                    const createdAt = new Date(order.created_at);
+                    return <article className="crm-order" key={order.id}>
+                      <div className="crm-order-heading">
+                        <div><span className="eyebrow">PEDIDO #{order.id.slice(0, 8).toUpperCase()}</span><strong>{createdAt.toLocaleString("es-PE", { dateStyle: "medium", timeStyle: "short" })}</strong></div>
+                        <span className={`product-status ${order.status === "completed" ? "enabled" : order.status === "cancelled" ? "disabled" : "pending"}`}>{orderStatusLabels[order.status] ?? order.status}</span>
+                      </div>
+                      <div className="crm-order-columns">
+                        <section><h3>Cliente</h3><strong>{order.customer_name}</strong><a href={`tel:${order.customer_phone}`}>{order.customer_phone}</a>{order.customer_email && <a href={`mailto:${order.customer_email}`}>{order.customer_email}</a>}</section>
+                        <section><h3>Entrega</h3><strong>{order.fulfillment === "pickup" ? "Recojo en sede" : "Delivery"}</strong>{order.fulfillment === "pickup" ? <span>{order.pickup_branch_name}</span> : <><span>{order.delivery_address}, {order.delivery_district}</span>{order.delivery_reference && <small>Referencia: {order.delivery_reference}</small>}</>}</section>
+                        <section className="crm-order-total"><h3>Total</h3><strong>{money.format(order.total)}</strong></section>
+                      </div>
+                      <div className="crm-order-items"><h3>Productos solicitados</h3><ul>{order.items.map((item) => <li key={`${order.id}-${item.productId}`}><span>{item.quantity} × {item.name}</span><strong>{money.format(item.quantity * item.unitPrice)}</strong>{item.allocations.length > 0 && <small>{item.allocations.map((allocation) => `${allocation.branchName}: ${allocation.quantity}`).join(" · ")}</small>}</li>)}</ul></div>
+                      <div className="crm-order-actions"><label>Estado<select value={editedStatus} disabled={order.status === "completed" || order.status === "cancelled"} onChange={(event) => setOrderStatusEdits((current) => ({ ...current, [order.id]: event.target.value }))}>{Object.entries(orderStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><button className="save-button" disabled={editedStatus === order.status || orderStatusBusy === order.id || order.status === "completed" || order.status === "cancelled"} onClick={() => saveOrderStatus(order)}>{orderStatusBusy === order.id ? "Guardando…" : "Actualizar estado"}</button></div>
+                    </article>;
+                  })}
+                  {!visibleStaffOrders.length && <div className="empty-results"><strong>No encontramos pedidos</strong><p>Prueba cambiar el filtro o la búsqueda.</p></div>}
+                </div>
+              </div>
+            </> : staffTab === "inventory" ? <>
               <div className="staff-heading"><div><span className="eyebrow">GESTIÓN DE SUCURSALES</span><h1>Inventario de tienda<span>.</span></h1><p>{canEditInventory ? "Actualiza las existencias de esta sede. Los cambios se reflejan en el catálogo." : "La vista general es de solo lectura. Selecciona una sede para editar sus existencias."}</p></div><label>Sede de inventario<select value={inventoryBranch} onChange={(event) => setInventoryBranch(event.target.value)}><option value="all">Vista general · 3 sedes</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label></div>
               <div className="inventory-card"><div className="inventory-tools"><strong>{inventoryRows.length} registros de inventario</strong><input value={inventorySearch} onChange={(event) => setInventorySearch(event.target.value)} placeholder="Buscar producto o marca" aria-label="Buscar inventario" /></div><div className="table-scroll"><table><thead><tr><th>PRODUCTO</th><th>MARCA</th><th>SEDE</th><th>PRECIO</th><th>UNIDADES</th><th>ACCIÓN</th></tr></thead><tbody>
                 {inventoryRows.map((row) => { const key = `${row.product_id}:${row.branch_id}`; const dirty = stockEdits[key] !== undefined; return <tr key={key}><td><strong>{row.name}</strong></td><td>{row.brand}</td><td>{row.branch_name}</td><td>{money.format(Number(row.price))}</td><td><input className="stock-input" type="number" min="0" max="1000000" step="1" value={canEditInventory ? stockEdits[key] ?? row.quantity : row.quantity} disabled={!canEditInventory} onChange={(event) => setStockEdits((current) => ({ ...current, [key]: event.target.value }))} aria-label={`Unidades de ${row.name} en ${row.branch_name}`} /></td><td><button className="save-button" disabled={!canEditInventory || !dirty} onClick={() => saveStock(row)}>Guardar</button></td></tr>; })}
               </tbody></table></div></div>
-            </> : <>
+            </> : staffTab === "products" ? <>
               <div className="staff-heading product-management-heading"><div><span className="eyebrow">CATÁLOGO DE LA TIENDA</span><h1>Administrar productos<span>.</span></h1><p>Edita el catálogo y administra existencias por sede.</p></div><button className="button primary" onClick={() => openProductForm()}>＋ Agregar producto</button></div>
               <section className="stock-transfer">
                 <div className="stock-transfer-heading"><div><strong>Importar o exportar inventario</strong><p>Elige una sede: la importación reemplaza solo sus existencias. Los datos del producto y el precio se actualizan para el catálogo general.</p></div><label>Sede<select value={productBranchId} onChange={(event) => { setProductBranchId(event.target.value); setStockFile(null); setStockPreview(null); setStockImportError(""); }}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label></div>
@@ -551,9 +648,9 @@ function App() {
                 <details className="stock-format"><summary>Ver formato requerido y ejemplo</summary><p>La primera hoja debe incluir estas columnas (el orden puede variar). La columna index es opcional; el código identifica el producto.</p><div className="table-scroll"><table><thead><tr>{["index (opcional)", "CODIGO", "UNIDAD_MEDIDA", "NOMBRE_PRODUCTO", "COSTO_INC_IGV", "PRECIO_VENTA", "STOCK"].map((header) => <th key={header}>{header}</th>)}</tr></thead><tbody><tr><td>1</td><td>COD-001</td><td>UND</td><td>Ejemplo de producto</td><td>5.50</td><td>8.90</td><td>20</td></tr><tr><td>2</td><td>COD-002</td><td>LITRO</td><td>Otro producto</td><td></td><td>12.00</td><td>0</td></tr></tbody></table></div></details>
               </section>
               <div className="inventory-card"><div className="inventory-tools"><strong>{visibleStaffProducts.length} productos</strong><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Buscar por código, nombre, marca o categoría" aria-label="Buscar productos" /></div><div className="table-scroll"><table><thead><tr><th>PRODUCTO / CÓDIGO</th><th>MARCA</th><th>CATEGORÍA</th><th>PRECIO</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>
-                {visibleStaffProducts.map((product) => <tr key={product.id}><td><div className="staff-product-cell">{product.image_url ? <img src={product.image_url} alt="" /> : <span aria-hidden="true">✧</span>}<div><small>{product.sku || "Sin código"}</small><strong>{product.name}</strong></div></div></td><td>{product.brand}</td><td>{product.category}</td><td>{money.format(product.price)}</td><td><span className={`product-status ${product.active ? "enabled" : "disabled"}`}>{product.active ? "Activo" : "Deshabilitado"}</span></td><td className="product-row-actions"><button className="save-button" onClick={() => openProductForm(product)}>Editar</button><button className={product.active ? "disable-button" : "save-button"} onClick={() => toggleProductStatus(product)}>{product.active ? "Deshabilitar" : "Activar"}</button></td></tr>)}
+                {visibleStaffProducts.map((product) => <tr key={product.id}><td><div className="staff-product-cell">{product.image_url ? <img src={product.image_url} alt="" /> : <span aria-hidden="true">✧</span>}<div><small>{product.sku || "Sin código"}</small><strong>{product.name}</strong></div></div></td><td>{product.brand}</td><td>{product.category}</td><td>{money.format(product.price)}</td><td><span className={`product-status ${product.active ? "enabled" : "disabled"}`}>{product.active ? "Activo" : "Retirado"}</span></td><td className="product-row-actions"><button className="save-button" onClick={() => openProductForm(product)}>Editar</button><button className={product.active ? "disable-button" : "save-button"} onClick={() => toggleProductStatus(product)}>{product.active ? "Retirar de tienda" : "Publicar"}</button></td></tr>)}
               </tbody></table></div></div>
-            </>}
+            </> : null}
             {productFormOpen && <div className="overlay modal-overlay"><form className="modal product-modal" onSubmit={submitProduct}><button type="button" className="close-button modal-x" onClick={() => setProductFormOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">CATÁLOGO DE LA TIENDA</span><h2>{editingProductId ? "Editar producto" : "Agregar producto"}<span>.</span></h2><p>{editingProductId ? "Los cambios se verán en el catálogo del cliente; las existencias no se modificarán." : "El producto se creará en la sede y con el stock inicial que indiques."}</p>
               <label>Código del producto<input required maxLength="80" value={productForm.sku} onChange={(event) => setProductForm({ ...productForm, sku: event.target.value })} /></label>
               <label>Unidad de medida<input required maxLength="20" value={productForm.unit} onChange={(event) => setProductForm({ ...productForm, unit: event.target.value })} placeholder="UND, LITRO, KG…" /></label>

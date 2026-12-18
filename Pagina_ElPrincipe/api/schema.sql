@@ -64,13 +64,23 @@ CREATE TABLE IF NOT EXISTS orders (
   )
 );
 
+CREATE INDEX IF NOT EXISTS orders_created_at_idx ON orders (created_at DESC);
+
 CREATE TABLE IF NOT EXISTS order_items (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   order_id UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   product_id TEXT NOT NULL REFERENCES products(id),
+  product_name TEXT NOT NULL,
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   unit_price NUMERIC(10, 2) NOT NULL CHECK (unit_price >= 0)
 );
+
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_name TEXT;
+UPDATE order_items oi
+SET product_name = p.name
+FROM products p
+WHERE p.id = oi.product_id AND (oi.product_name IS NULL OR oi.product_name = '');
+ALTER TABLE order_items ALTER COLUMN product_name SET NOT NULL;
 
 CREATE TABLE IF NOT EXISTS order_allocations (
   order_item_id BIGINT NOT NULL REFERENCES order_items(id) ON DELETE CASCADE,
