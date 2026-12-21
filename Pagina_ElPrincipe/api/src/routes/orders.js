@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
+import { requireCustomer } from "../auth.js";
 import { pool } from "../db.js";
 
 const router = Router();
@@ -66,7 +67,10 @@ export function parseOrder(body) {
   };
 }
 
-export async function createOrderInTransaction(client, order, accountId = null) {
+export async function createOrderInTransaction(client, order, accountId) {
+  if (!accountId) {
+    throw new OrderError("Regístrate o inicia sesión con una cuenta de cliente para realizar un pedido.", 401);
+  }
   if (order.fulfillment === "pickup") {
     const branchResult = await client.query("SELECT id FROM branches WHERE id = $1", [order.branchId]);
     if (!branchResult.rowCount) throw new OrderError("La sede seleccionada no existe.");
@@ -145,7 +149,7 @@ export async function createOrderInTransaction(client, order, accountId = null) 
   return { orderId, total };
 }
 
-router.post("/", orderLimiter, async (req, res, next) => {
+router.post("/", requireCustomer, orderLimiter, async (req, res, next) => {
   let order;
   try {
     order = parseOrder(req.body);

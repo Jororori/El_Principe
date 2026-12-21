@@ -101,6 +101,7 @@ function App() {
   const stockFileInput = useRef(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutAfterAuth, setCheckoutAfterAuth] = useState(false);
   const [checkout, setCheckout] = useState(initialCheckout);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState("customer");
@@ -293,6 +294,16 @@ function App() {
     setAuthPassword("");
   }
 
+  function continueToCheckout() {
+    if (account?.role === "customer") {
+      setCheckout((current) => ({ ...current, name: current.name || account.name }));
+      setCheckoutOpen(true);
+      return;
+    }
+    setCheckoutAfterAuth(true);
+    openAuth("customer", "register");
+  }
+
   async function submitAuth(event) {
     event.preventDefault();
     setBusy(true);
@@ -306,7 +317,15 @@ function App() {
       setAccount(result.account);
       setAuthOpen(false);
       setAuthPassword("");
-      setNotice(result.account.role === "employee" ? "Sesión de personal iniciada." : "Tu cuenta está lista.");
+      if (checkoutAfterAuth && result.account.role === "customer") {
+        setCheckoutAfterAuth(false);
+        setCartOpen(false);
+        setCheckoutOpen(true);
+        setCheckout((current) => ({ ...current, name: current.name || result.account.name }));
+      } else {
+        if (checkoutAfterAuth) setCheckoutAfterAuth(false);
+        setNotice(result.account.role === "employee" ? "Sesión de personal iniciada." : "Tu cuenta está lista.");
+      }
       if (result.account.role === "employee" && page === "staff") {
         await Promise.all([loadInventory(), loadStaffProducts(), loadStaffOrders(), loadStaffChats()]);
       }
@@ -614,6 +633,12 @@ function App() {
 
   async function submitOrder(event) {
     event.preventDefault();
+    if (account?.role !== "customer") {
+      setCheckoutOpen(false);
+      setCheckoutAfterAuth(true);
+      openAuth("customer", "register");
+      return;
+    }
     setBusy(true);
     try {
       if (checkout.fulfillment === "pickup" && cartItems.some(({ product }) =>
@@ -897,11 +922,11 @@ function App() {
       </div>}
 
       {cartOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false); }}><aside className="side-panel cart-panel" aria-label="Tu carrito"><div className="panel-heading"><div><span className="eyebrow">TU COMPRA</span><h2>Mi carrito ({cartCount})</h2></div><button className="close-button" onClick={() => setCartOpen(false)} aria-label="Cerrar carrito">×</button></div>
-        {cartItems.length ? <><div className="cart-lines">{cartItems.map(({ product, quantity }) => <article className="cart-line" key={product.id}><div className="cart-product-icon">✧</div><div className="cart-line-info"><strong>{product.name}</strong><small>{money.format(product.price)} · {product.stockTotal} disponibles</small><div className="quantity-control"><button onClick={() => changeQuantity(product.id, -1)} aria-label={`Quitar una unidad de ${product.name}`}>−</button><span>{quantity}</span><button onClick={() => changeQuantity(product.id, 1)} disabled={quantity >= product.stockTotal} aria-label={`Agregar una unidad de ${product.name}`}>+</button></div></div><strong>{money.format(product.price * quantity)}</strong></article>)}</div><div className="cart-summary"><div><span>Subtotal</span><strong>{money.format(cartTotal)}</strong></div><p>El costo del delivery se confirma al coordinar el pedido.</p><button className="button primary full-width" onClick={() => { setCheckout((current) => ({ ...current, name: current.name || (account?.role === "customer" ? account.name : "") })); setCheckoutOpen(true); }}>Continuar con mi pedido →</button></div></> : <div className="empty-cart"><span>🛒</span><strong>Tu carrito está esperando</strong><p>Agrega tus productos favoritos y los verás aquí.</p><button className="button primary" onClick={() => setCartOpen(false)}>Ver productos</button></div>}</aside></div>}
+        {cartItems.length ? <><div className="cart-lines">{cartItems.map(({ product, quantity }) => <article className="cart-line" key={product.id}><div className="cart-product-icon">✧</div><div className="cart-line-info"><strong>{product.name}</strong><small>{money.format(product.price)} · {product.stockTotal} disponibles</small><div className="quantity-control"><button onClick={() => changeQuantity(product.id, -1)} aria-label={`Quitar una unidad de ${product.name}`}>−</button><span>{quantity}</span><button onClick={() => changeQuantity(product.id, 1)} disabled={quantity >= product.stockTotal} aria-label={`Agregar una unidad de ${product.name}`}>+</button></div></div><strong>{money.format(product.price * quantity)}</strong></article>)}</div><div className="cart-summary"><div><span>Subtotal</span><strong>{money.format(cartTotal)}</strong></div><p>El costo del delivery se confirma al coordinar el pedido.</p><button className="button primary full-width" onClick={continueToCheckout}>Continuar con mi pedido →</button>{account?.role !== "customer" && <small>Necesitas registrarte o iniciar sesión para continuar.</small>}</div></> : <div className="empty-cart"><span>🛒</span><strong>Tu carrito está esperando</strong><p>Agrega tus productos favoritos y los verás aquí.</p><button className="button primary" onClick={() => setCartOpen(false)}>Ver productos</button></div>}</aside></div>}
 
       {checkoutOpen && <div className="overlay modal-overlay"><form className="modal checkout-modal" onSubmit={submitOrder}><button type="button" className="close-button modal-x" onClick={() => setCheckoutOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">UN ÚLTIMO PASO</span><h2>Prepara tu pedido<span>.</span></h2><p>Déjanos tus datos y te contactaremos para coordinarlo.</p><label>Tu nombre<input required minLength="2" maxLength="70" value={checkout.name} onChange={(event) => setCheckout({ ...checkout, name: event.target.value })} autoComplete="name" /></label><label>Teléfono de contacto<input required minLength="7" maxLength="24" type="tel" value={checkout.phone} onChange={(event) => setCheckout({ ...checkout, phone: event.target.value })} autoComplete="tel" /></label><label>Forma de entrega<select value={checkout.fulfillment} onChange={(event) => setCheckout({ ...checkout, fulfillment: event.target.value })}><option value="pickup">Recojo en sede</option><option value="delivery">Delivery a domicilio</option></select></label>{checkout.fulfillment === "pickup" ? <label>¿Dónde quieres recogerlo?<select required value={checkout.branchId} onChange={(event) => setCheckout({ ...checkout, branchId: event.target.value })}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label> : <><label>Dirección de entrega<input required minLength="5" maxLength="120" value={checkout.address} onChange={(event) => setCheckout({ ...checkout, address: event.target.value })} autoComplete="street-address" /></label><label>Distrito o zona<input required minLength="2" maxLength="70" value={checkout.district} onChange={(event) => setCheckout({ ...checkout, district: event.target.value })} /></label><label>Referencia (opcional)<input maxLength="120" value={checkout.reference} onChange={(event) => setCheckout({ ...checkout, reference: event.target.value })} /></label><small>La cobertura y el costo del delivery se confirmarán al coordinar tu pedido.</small></>}<div className="order-total"><span>Total estimado</span><strong>{money.format(cartTotal)}</strong></div><button className="button primary full-width" disabled={busy}>{busy ? "Enviando…" : "Enviar solicitud de pedido →"}</button><small>Este prototipo no procesa pagos.</small></form></div>}
 
-      {authOpen && <div className="overlay modal-overlay"><form className="modal auth-modal" onSubmit={submitAuth}><button type="button" className="close-button modal-x" onClick={() => setAuthOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">{authMode === "customer" ? "TU CUENTA" : "ACCESO DE PERSONAL"}</span><h2>{authMode === "customer" ? customerAuthAction === "register" ? "Crear cuenta" : "Bienvenido de nuevo" : "Iniciar sesión"}<span>.</span></h2><p>{authMode === "customer" ? "El registro es opcional; también puedes comprar como invitado." : "El personal de tienda debe iniciar sesión para gestionar inventario."}</p>{authMode === "customer" && customerAuthAction === "register" && <label>Nombre<input required minLength="2" maxLength="70" value={authName} onChange={(event) => setAuthName(event.target.value)} autoComplete="name" /></label>}<label>Correo electrónico<input required type="email" maxLength="254" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="email" /></label><label>Contraseña<input required type="password" minLength="12" maxLength="72" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} autoComplete={authMode === "customer" && customerAuthAction === "register" ? "new-password" : "current-password"} /><small>Usa al menos 12 caracteres.</small></label><button className="button primary full-width" disabled={busy}>{busy ? "Un momento…" : authMode === "customer" && customerAuthAction === "register" ? "Crear cuenta" : "Entrar"}</button>{authMode === "customer" && <button type="button" className="text-button modal-switch" onClick={() => { setCustomerAuthAction((current) => current === "register" ? "login" : "register"); setAuthPassword(""); }}>{customerAuthAction === "register" ? "¿Ya tienes cuenta? Inicia sesión" : "¿Aún no tienes cuenta? Regístrate"}</button>}{authMode === "customer" && <button type="button" className="text-button modal-switch" onClick={() => openAuth("employee")}>¿Eres parte del personal? Inicia sesión</button>}</form></div>}
+      {authOpen && <div className="overlay modal-overlay"><form className="modal auth-modal" onSubmit={submitAuth}><button type="button" className="close-button modal-x" onClick={() => { setAuthOpen(false); setCheckoutAfterAuth(false); }} aria-label="Cerrar">×</button><span className="eyebrow">{authMode === "customer" ? "TU CUENTA" : "ACCESO DE PERSONAL"}</span><h2>{authMode === "customer" ? customerAuthAction === "register" ? "Crear cuenta" : "Bienvenido de nuevo" : "Iniciar sesión"}<span>.</span></h2><p>{authMode === "customer" ? "Regístrate o inicia sesión con una cuenta de cliente para realizar tu pedido." : "El personal de tienda debe iniciar sesión para gestionar inventario."}</p>{authMode === "customer" && customerAuthAction === "register" && <label>Nombre<input required minLength="2" maxLength="70" value={authName} onChange={(event) => setAuthName(event.target.value)} autoComplete="name" /></label>}<label>Correo electrónico<input required type="email" maxLength="254" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="email" /></label><label>Contraseña<input required type="password" minLength="12" maxLength="72" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} autoComplete={authMode === "customer" && customerAuthAction === "register" ? "new-password" : "current-password"} /><small>Usa al menos 12 caracteres.</small></label><button className="button primary full-width" disabled={busy}>{busy ? "Un momento…" : authMode === "customer" && customerAuthAction === "register" ? "Crear cuenta" : "Entrar"}</button>{authMode === "customer" && <button type="button" className="text-button modal-switch" onClick={() => { setCustomerAuthAction((current) => current === "register" ? "login" : "register"); setAuthPassword(""); }}>{customerAuthAction === "register" ? "¿Ya tienes cuenta? Inicia sesión" : "¿Aún no tienes cuenta? Regístrate"}</button>}{authMode === "customer" && <button type="button" className="text-button modal-switch" onClick={() => openAuth("employee")}>¿Eres parte del personal? Inicia sesión</button>}</form></div>}
 
       {page === "shop" && chatOpen && <section className="chat-panel" aria-label="Asistente de El Príncipe">
         <div className="chat-header"><span className="chat-avatar">♛</span><div><strong>Asistente Príncipe</strong><small>Chatbot de la tienda</small></div><button onClick={() => setChatOpen(false)} aria-label="Cerrar chat">×</button></div>

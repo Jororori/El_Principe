@@ -1,6 +1,6 @@
 # El Príncipe
 
-Tienda web de demostración con React, Express, PostgreSQL y Docker. El catálogo es público y puede comprarse como invitado; las cuentas de cliente son opcionales. El personal debe iniciar sesión para consultar y modificar inventario.
+Tienda web de demostración con React, Express, PostgreSQL y Docker. El catálogo y el carrito son públicos; para enviar un pedido es obligatorio crear una cuenta de cliente o iniciar sesión. El personal debe iniciar sesión para consultar y modificar inventario.
 
 ## Ejecutar con Docker
 
@@ -30,7 +30,7 @@ La aplicación de Vite estará en `http://localhost:5173` y enviará `/api` a Ex
 ## Funcionalidad
 
 - Catálogo público con búsqueda, filtro por marca, orden por precio y productos identificados por sede, con existencias independientes.
-- Carrito y pedidos para invitados; el registro e inicio de sesión de clientes son opcionales.
+- Carrito público; para generar un pedido se requiere una cuenta de cliente. Si no has iniciado sesión, el panel solicitará registrarte o ingresar antes de continuar.
 - Inicio de sesión obligatorio para empleados y panel privado de administración de la tienda.
 - Gestión de catálogo para el personal: crear productos asociados a una sede y stock inicial (el mismo código puede repetirse en otras sedes), editar sus datos e imágenes, y controlar si aparecen en el catálogo sin borrar el historial de pedidos.
 - CRM de los últimos 200 pedidos: consulta de datos de contacto, productos, sede o dirección de delivery y estado; actualización del estado y cancelación con devolución de las unidades reservadas. Nombre y precio del producto quedan registrados en el pedido como referencia histórica.
