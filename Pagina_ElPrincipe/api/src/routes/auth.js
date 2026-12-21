@@ -3,6 +3,14 @@ import bcrypt from "bcryptjs";
 import { rateLimit } from "express-rate-limit";
 import { pool } from "../db.js";
 import { requireAccount, validEmail } from "../auth.js";
+import {
+  createGoogleLinkTransaction,
+  exchangeGoogleCode,
+  googleAuthorizationUrl,
+  googleOAuthConfig,
+  GoogleOAuthError,
+  isGoogleLinkTransactionValid,
+} from "../google-oauth.js";
 
 const router = Router();
 const loginLimiter = rateLimit({
@@ -14,11 +22,96 @@ const loginLimiter = rateLimit({
 });
 
 function publicAccount(account) {
-  return { id: account.id, name: account.name, email: account.email, role: account.role };
+  return {
+    id: account.id,
+    name: account.name,
+    email: account.email,
+    role: account.role,
+    googleLinked: Boolean(account.google_sub ?? account.google_linked),
+  };
 }
 
-router.get("/me", (req, res) => {
-  res.json({ account: req.session.account ?? null });
+function redirectGoogleResult(res, result) {
+  return res.redirect(303, `/?googleLink=${encodeURIComponent(result)}`);
+}
+
+router.get("/me", async (req, res, next) => {
+  if (!req.session.account) return res.json({ account: null });
+  try {
+    const result = await pool.query("SELECT google_sub IS NOT NULL AS google_linked FROM accounts WHERE id = $1", [
+      req.session.account.id,
+    ]);
+    if (!result.rowCount) {
+      delete req.session.account;
+      return res.json({ account: null });
+    }
+    req.session.account.googleLinked = result.rows[0].google_linked;
+    return res.json({ account: req.session.account });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get("/google/link", requireAccount, async (req, res, next) => {
+  const config = googleOAuthConfig();
+  if (!config) return redirectGoogleResult(res, "unavailable");
+  try {
+    const result = await pool.query("SELECT google_sub FROM accounts WHERE id = $1", [req.session.account.id]);
+    if (!result.rowCount) return res.status(401).json({ error: "Inicia sesión nuevamente para vincular Google." });
+    if (result.rows[0].google_sub) return redirectGoogleResult(res, "already-linked");
+
+    const transaction = createGoogleLinkTransaction(req.session.account.id);
+    req.session.googleLinkTransaction = transaction;
+    return req.session.save((error) => {
+      if (error) return next(error);
+      return res.redirect(googleAuthorizationUrl(transaction, config));
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get("/google/callback", async (req, res, next) => {
+  const transaction = req.session.googleLinkTransaction;
+  delete req.session.googleLinkTransaction;
+  if (!isGoogleLinkTransactionValid(transaction, req.session.account?.id, req.query.state)) {
+    return redirectGoogleResult(res, "invalid");
+  }
+  if (req.query.error) return redirectGoogleResult(res, "cancelled");
+  if (typeof req.query.code !== "string" || req.query.code.length > 4096) {
+    return redirectGoogleResult(res, "failed");
+  }
+
+  const config = googleOAuthConfig();
+  if (!config) return redirectGoogleResult(res, "unavailable");
+  let identity;
+  try {
+    identity = await exchangeGoogleCode(req.query.code, transaction, config);
+  } catch (error) {
+    if (error instanceof GoogleOAuthError) return redirectGoogleResult(res, "failed");
+    return next(error);
+  }
+
+  try {
+    const result = await pool.query(
+      "UPDATE accounts SET google_sub = $1 WHERE id = $2 AND google_sub IS NULL RETURNING id",
+      [identity.googleSub, transaction.accountId],
+    );
+    if (!result.rowCount) {
+      const current = await pool.query("SELECT google_sub FROM accounts WHERE id = $1", [transaction.accountId]);
+      if (current.rows[0]?.google_sub !== identity.googleSub) {
+        return redirectGoogleResult(res, current.rowCount ? "already-linked" : "invalid");
+      }
+    }
+    req.session.account.googleLinked = true;
+    return req.session.save((error) => {
+      if (error) return next(error);
+      return redirectGoogleResult(res, "linked");
+    });
+  } catch (error) {
+    if (error.code === "23505") return redirectGoogleResult(res, "conflict");
+    return next(error);
+  }
 });
 
 router.post("/register", async (req, res, next) => {
@@ -38,7 +131,7 @@ router.post("/register", async (req, res, next) => {
     const result = await pool.query(
       `INSERT INTO accounts (name, email, password_hash, role)
        VALUES ($1, lower($2), $3, 'customer')
-       RETURNING id, name, email, role`,
+       RETURNING id, name, email, role, google_sub`,
       [name.trim(), email, passwordHash],
     );
     req.session.regenerate((error) => {
@@ -68,7 +161,7 @@ router.post("/login", loginLimiter, async (req, res, next) => {
 
   try {
     const result = await pool.query(
-      "SELECT id, name, email, password_hash, role FROM accounts WHERE email = lower($1) AND role = $2",
+      "SELECT id, name, email, password_hash, role, google_sub FROM accounts WHERE email = lower($1) AND role = $2",
       [email, accountType],
     );
     const account = result.rows[0];

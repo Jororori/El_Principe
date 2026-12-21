@@ -38,9 +38,14 @@ CREATE TABLE IF NOT EXISTS accounts (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
+  google_sub TEXT,
   role TEXT NOT NULL CHECK (role IN ('customer', 'employee')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS google_sub TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_google_sub_unique_idx
+  ON accounts (google_sub) WHERE google_sub IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS inventory (
   product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,

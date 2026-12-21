@@ -16,6 +16,12 @@ Tienda web de demostración con React, Express, PostgreSQL y Docker. El catálog
 
 Las sedes Centro, Norte y Sur se inicializan al iniciar la API. No se cargan productos de demostración: importa el catálogo real desde el panel de administración. El inventario y los pedidos se guardan en PostgreSQL.
 
+## Vincular Google
+
+La vinculación es opcional y se inicia desde **Mi cuenta** después de iniciar sesión. En Google Cloud Console crea un cliente OAuth de tipo aplicación web y agrega como URI de redirección autorizada el valor exacto de `GOOGLE_REDIRECT_URI`. Configura `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI` en `.env`, y reinicia la API. Para desarrollo local con Vite, la URI es `http://localhost:5173/api/auth/google/callback`; en producción debe ser HTTPS y usar el dominio público de la tienda.
+
+La cuenta de Google se asocia a la cuenta actual después de verificar la sesión y la respuesta de Google. No se fusionan cuentas automáticamente por tener el mismo correo.
+
 ## Desarrollo local
 
 Requiere Node.js 20+ y PostgreSQL con una base y un usuario creados. Configura en `.env` las variables PG* de tu instancia (o `DATABASE_URL`) y ejecuta:

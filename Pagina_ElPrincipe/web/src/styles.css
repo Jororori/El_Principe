@@ -296,6 +296,8 @@ td strong { color: var(--ink); }
 .modal label small, .modal > small { display: block; margin-top: 6px; color: var(--muted); font-size: 11px; font-weight: 400; }
 .modal > small { margin-top: 11px; text-align: center; }
 .modal-switch { display: block; margin: 11px auto 0; }
+.google-link-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-size: 13px; }
+.google-link-button { margin-top: 6px; text-decoration: none; }
 .order-total { margin: 16px 0; padding-top: 13px; border-top: 1px solid var(--line); font-size: 11px; }
 .checkout-modal .full-width, .auth-modal .full-width { margin-top: 5px; }
 .chat-panel { position: fixed; z-index: 30; right: 23px; bottom: 90px; width: min(380px, calc(100vw - 28px)); height: min(540px, calc(100vh - 130px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 14px 45px #17384830; }
