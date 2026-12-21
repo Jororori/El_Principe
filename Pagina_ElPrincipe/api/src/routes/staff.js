@@ -19,7 +19,7 @@ router.get("/inventory", async (_req, res, next) => {
        FROM products p
        CROSS JOIN branches b
        LEFT JOIN inventory i ON i.product_id = p.id AND i.branch_id = b.id
-       WHERE p.active = TRUE
+       WHERE p.active = TRUE AND (p.branch_id IS NULL OR p.branch_id = b.id)
        ORDER BY p.name, b.id`,
     );
     return res.json({ inventory: result.rows });
@@ -42,6 +42,10 @@ router.patch("/inventory/:productId/:branchId", async (req, res, next) => {
     const result = await pool.query(
       `UPDATE inventory SET quantity = $1, updated_at = NOW()
        WHERE product_id = $2 AND branch_id = $3
+         AND EXISTS (
+           SELECT 1 FROM products p
+           WHERE p.id = $2 AND (p.branch_id IS NULL OR p.branch_id = $3)
+         )
        RETURNING product_id, branch_id, quantity`,
       [quantity, productId, branchId],
     );

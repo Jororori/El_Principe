@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS products (
   tag TEXT NOT NULL DEFAULT '',
   color TEXT NOT NULL DEFAULT '#048bc6',
   image_url TEXT,
-  active BOOLEAN NOT NULL DEFAULT TRUE,
+  active BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -24,9 +24,14 @@ ALTER TABLE products ADD COLUMN IF NOT EXISTS sku TEXT;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS unit TEXT NOT NULL DEFAULT 'NIU';
 ALTER TABLE products ADD COLUMN IF NOT EXISTS cost NUMERIC(10, 2) CHECK (cost IS NULL OR cost >= 0);
 ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS branch_id TEXT REFERENCES branches(id);
+ALTER TABLE products ALTER COLUMN active SET DEFAULT FALSE;
 UPDATE products SET sku = 'WEB-' || id WHERE sku IS NULL OR sku = '';
-CREATE UNIQUE INDEX IF NOT EXISTS products_sku_unique_idx
-  ON products (sku);
+DROP INDEX IF EXISTS products_sku_unique_idx;
+CREATE UNIQUE INDEX IF NOT EXISTS products_legacy_sku_unique_idx
+  ON products (sku) WHERE branch_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS products_branch_sku_unique_idx
+  ON products (branch_id, sku) WHERE branch_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS accounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

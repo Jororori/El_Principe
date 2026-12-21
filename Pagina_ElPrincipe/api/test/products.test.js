@@ -7,6 +7,8 @@ test("product names create stable, accent-free identifiers", () => {
   assert.equal(slugifyProductName("Limpiador para baño"), "limpiador-para-bano");
   assert.equal(productIdFromSku("COD-001"), productIdFromSku("COD-001"));
   assert.notEqual(productIdFromSku("COD-001"), productIdFromSku("COD-002"));
+  assert.equal(productIdFromSku("COD-001", "centro"), productIdFromSku("COD-001", "centro"));
+  assert.notEqual(productIdFromSku("COD-001", "centro"), productIdFromSku("COD-001", "norte"));
 });
 
 test("valid product details are normalized before saving", () => {

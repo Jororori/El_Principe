@@ -265,9 +265,11 @@ router.use(requireEmployee);
 router.get("/products", async (_req, res, next) => {
   try {
     const result = await pool.query(
-      `SELECT id, sku, unit, name, description, brand, category, cost, price, tag, color, image_url, active
-       FROM products
-       ORDER BY active DESC, name`,
+      `SELECT p.id, p.sku, p.unit, p.name, p.description, p.brand, p.category, p.cost, p.price,
+              p.tag, p.color, p.image_url, p.active, p.branch_id, b.name AS branch_name
+       FROM products p
+       LEFT JOIN branches b ON b.id = p.branch_id
+       ORDER BY p.active DESC, p.name`,
     );
     return res.json({
       products: result.rows.map((product) => ({
@@ -299,16 +301,16 @@ router.post("/products", async (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const id = productIdFromSku(product.sku);
+    const id = productIdFromSku(product.sku, branch.id);
     const result = await client.query(
-      `INSERT INTO products (id, sku, unit, name, description, brand, category, cost, price, tag, color)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       RETURNING id, sku, unit, name, description, brand, category, cost, price, tag, color, image_url, active`,
-      [id, product.sku, product.unit, product.name, product.description, product.brand, product.category, product.cost, product.price, product.tag, product.color],
+      `INSERT INTO products (id, branch_id, sku, unit, name, description, brand, category, cost, price, tag, color)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       RETURNING id, branch_id, sku, unit, name, description, brand, category, cost, price, tag, color, image_url, active`,
+      [id, branch.id, product.sku, product.unit, product.name, product.description, product.brand, product.category, product.cost, product.price, product.tag, product.color],
     );
     await client.query(
       `INSERT INTO inventory (product_id, branch_id, quantity)
-       SELECT $1, id, CASE WHEN id = $2 THEN $3 ELSE 0 END FROM branches`,
+       VALUES ($1, $2, $3)`,
       [id, branch.id, initialStock],
     );
     await client.query("COMMIT");
@@ -393,6 +395,10 @@ router.get("/products/export", async (req, res, next) => {
        FROM products p
        LEFT JOIN inventory i ON i.product_id = p.id AND i.branch_id = $1
        WHERE p.sku IS NOT NULL AND p.sku <> ''
+         AND (p.branch_id = $1 OR (
+           p.branch_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM products scoped WHERE scoped.branch_id = $1 AND scoped.sku = p.sku)
+         ))
        ORDER BY p.name`,
       [branch.id],
     );
@@ -431,7 +437,7 @@ router.post("/products/import/preview", uploadSingle(workbookUpload, "file", "El
       `SELECT p.sku, p.name, COALESCE(i.quantity, 0) AS stock
        FROM products p
        LEFT JOIN inventory i ON i.product_id = p.id AND i.branch_id = $1
-       WHERE p.sku = ANY($2::text[])`,
+       WHERE p.branch_id = $1 AND p.sku = ANY($2::text[])`,
       [branch.id, skus],
     );
     const bySku = new Map(current.rows.map((product) => [product.sku, product]));
@@ -472,16 +478,17 @@ router.post("/products/import", uploadSingle(workbookUpload, "file", "El archivo
     await client.query("BEGIN");
     const skus = rows.map((row) => row.sku);
     const products = await client.query(
-      `INSERT INTO products (id, sku, unit, name, description, brand, category, cost, price, tag, color)
-       SELECT data.id, data.sku, data.unit, data.name, '', 'El Príncipe', 'Limpieza', data.cost, data.price, '', '#048bc6'
-       FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::numeric[], $6::numeric[])
+      `INSERT INTO products (id, branch_id, sku, unit, name, description, brand, category, cost, price, tag, color)
+       SELECT data.id, $1, data.sku, data.unit, data.name, '', 'El Príncipe', 'Limpieza', data.cost, data.price, '', '#048bc6'
+       FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::numeric[], $7::numeric[])
          AS data(id, sku, unit, name, cost, price)
-       ON CONFLICT (sku) DO UPDATE SET
+       ON CONFLICT (branch_id, sku) WHERE branch_id IS NOT NULL DO UPDATE SET
          unit = EXCLUDED.unit, name = EXCLUDED.name,
          cost = COALESCE(EXCLUDED.cost, products.cost), price = EXCLUDED.price
-       RETURNING id, sku, (xmax = 0) AS created`,
+       RETURNING id, branch_id, sku, (xmax = 0) AS created`,
       [
-        skus.map(productIdFromSku),
+        branch.id,
+        skus.map((sku) => productIdFromSku(sku, branch.id)),
         skus,
         rows.map((row) => row.unit),
         rows.map((row) => row.name),
@@ -493,7 +500,7 @@ router.post("/products/import", uploadSingle(workbookUpload, "file", "El archivo
       `INSERT INTO inventory (product_id, branch_id, quantity)
        SELECT p.id, $1, data.stock
        FROM unnest($2::text[], $3::integer[]) AS data(sku, stock)
-       JOIN products p ON p.sku = data.sku
+       JOIN products p ON p.sku = data.sku AND p.branch_id = $1
        ON CONFLICT (product_id, branch_id) DO UPDATE SET quantity = EXCLUDED.quantity`,
       [branch.id, skus, rows.map((row) => row.stock)],
     );

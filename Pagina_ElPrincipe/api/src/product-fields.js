@@ -15,9 +15,9 @@ export function slugifyProductName(name) {
     .replace(/-$/g, "");
 }
 
-export function productIdFromSku(sku) {
+export function productIdFromSku(sku, branchId = "") {
   const readable = slugifyProductName(sku).slice(0, 43) || "producto";
-  const suffix = createHash("sha256").update(sku).digest("hex").slice(0, 12);
+  const suffix = createHash("sha256").update(branchId ? `${branchId}:${sku}` : sku).digest("hex").slice(0, 12);
   return `sku-${readable}-${suffix}`;
 }
 

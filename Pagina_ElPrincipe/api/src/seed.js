@@ -32,11 +32,3 @@ export async function seedDatabase() {
   }
 }
 
-//
-//
-//
-
-//
-//
-//
-

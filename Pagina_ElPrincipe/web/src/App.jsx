@@ -73,6 +73,7 @@ function App() {
   const [page, setPage] = useState("shop");
   const [inventory, setInventory] = useState([]);
   const [staffProducts, setStaffProducts] = useState([]);
+  const [productImageFilter, setProductImageFilter] = useState("all");
   const [staffTab, setStaffTab] = useState("orders");
   const [staffOrders, setStaffOrders] = useState([]);
   const [staffConversations, setStaffConversations] = useState([]);
@@ -235,12 +236,13 @@ function App() {
     const result = products.filter((product) => {
       const matchesSearch = !query || `${product.name} ${product.brand} ${product.category}`.toLocaleLowerCase("es").includes(query);
       const matchesBrand = brand === "all" || product.brand === brand;
-      return matchesSearch && matchesBrand;
+      const matchesBranch = branchView === "all" || !product.branch_id || product.branch_id === branchView;
+      return matchesSearch && matchesBrand && matchesBranch;
     });
     if (sort === "price-asc") result.sort((a, b) => a.price - b.price);
     if (sort === "price-desc") result.sort((a, b) => b.price - a.price);
     return result;
-  }, [products, search, brand, sort]);
+  }, [products, search, brand, branchView, sort]);
 
   const cartItems = useMemo(
     () => Object.entries(cart)
@@ -548,7 +550,7 @@ function App() {
     const accepted = window.confirm(
       `Importar ${stockPreview.rows} filas en ${stockPreview.branch.name}?\n\n`
       + `Se crearán ${stockPreview.creates} productos y se actualizarán ${stockPreview.updates}. `
-      + "El stock de esa sede será reemplazado por el archivo. Precio, nombre y unidad se actualizarán globalmente; el costo solo si viene informado. No se cambiará el stock de las otras sedes.",
+      + "Los productos quedarán registrados para esa sede y se actualizará el stock de las filas incluidas. Los productos que no estén en el archivo y las otras sedes no se modificarán.",
     );
     if (!accepted) return;
 
@@ -614,6 +616,11 @@ function App() {
     event.preventDefault();
     setBusy(true);
     try {
+      if (checkout.fulfillment === "pickup" && cartItems.some(({ product }) =>
+        product.branch_id && product.branch_id !== checkout.branchId,
+      )) {
+        throw new Error("Algunos productos pertenecen a otra sede. Selecciona la sede indicada en el catálogo o cambia a delivery.");
+      }
       const result = await api("/orders", {
         method: "POST",
         body: JSON.stringify({
@@ -673,9 +680,11 @@ function App() {
     return matchesBranch && matchesSearch;
   }), [inventory, inventoryBranch, inventorySearch]);
   const canEditInventory = inventoryBranch !== "all";
+  const productsWithoutImage = staffProducts.filter((product) => !product.image_url);
   const visibleStaffProducts = useMemo(() => staffProducts.filter((product) =>
-    `${product.sku ?? ""} ${product.name} ${product.brand} ${product.category}`.toLocaleLowerCase("es").includes(productSearch.trim().toLocaleLowerCase("es")),
-  ), [staffProducts, productSearch]);
+    (productImageFilter === "all" || !product.image_url)
+      && `${product.sku ?? ""} ${product.name} ${product.brand} ${product.category} ${product.branch_name ?? ""}`.toLocaleLowerCase("es").includes(productSearch.trim().toLocaleLowerCase("es")),
+  ), [staffProducts, productSearch, productImageFilter]);
   const visibleStaffOrders = useMemo(() => staffOrders.filter((order) => {
     const matchesStatus = orderStatusFilter === "all" || order.status === orderStatusFilter;
     const searchable = [
@@ -714,10 +723,10 @@ function App() {
       {page === "shop" ? (
         <main>
           <section className="hero">
-            <div className="hero-copy"><span className="eyebrow">TU HOGAR, EN BUENAS MANOS</span><h1>Un hogar limpio<br />se siente <em>distinto.</em></h1><p>Encuentra tus esenciales de limpieza y hogar favoritos. Lo que buscas, más cerca de ti.</p><button className="button primary" onClick={() => document.querySelector("#catalogo")?.scrollIntoView({ behavior: "smooth" })}>Descubrir productos <span>→</span></button><div className="hero-trust">✓ Inventario compartido en nuestras {branches.length || 3} sedes</div></div>
+            <div className="hero-copy"><span className="eyebrow">TU HOGAR, EN BUENAS MANOS</span><h1>Un hogar limpio<br />se siente <em>distinto.</em></h1><p>Encuentra tus esenciales de limpieza y hogar favoritos. Lo que buscas, más cerca de ti.</p><button className="button primary" onClick={() => document.querySelector("#catalogo")?.scrollIntoView({ behavior: "smooth" })}>Descubrir productos <span>→</span></button><div className="hero-trust">✓ Inventario identificado por sede en nuestras {branches.length || 3} tiendas</div></div>
             <div className="hero-illustration" aria-hidden="true"><div className="hero-orb" /><div className="hero-product hero-bottle"><span>PRÍNCIPE</span><small>FRESCURA PARA TU HOGAR</small></div><div className="hero-product hero-spray"><span>HOGAR+</span></div><span className="hero-sparkle">✳</span></div>
           </section>
-          <section className="benefit-row"><article><span>⌂</span><div><strong>Compra sin complicaciones</strong><small>Haz tu pedido en pocos pasos</small></div></article><article><span>◎</span><div><strong>3 sedes, un solo catálogo</strong><small>Más productos para elegir</small></div></article><article><span>✦</span><div><strong>¿Tienes dudas?</strong><small>Estamos aquí para ayudarte</small></div></article></section>
+          <section className="benefit-row"><article><span>⌂</span><div><strong>Compra sin complicaciones</strong><small>Haz tu pedido en pocos pasos</small></div></article><article><span>◎</span><div><strong>3 sedes, un solo catálogo</strong><small>Stock identificado por tienda</small></div></article><article><span>✦</span><div><strong>¿Tienes dudas?</strong><small>Estamos aquí para ayudarte</small></div></article></section>
           <section className="catalog" id="catalogo">
             <div className="section-heading"><div><span className="eyebrow">CUIDAMOS CADA RINCÓN</span><h2>Lo esencial para tu hogar<span>.</span></h2></div><span className="result-count">{loading ? "Cargando catálogo…" : `${filteredProducts.length} productos`}</span></div>
             <div className="filters">
@@ -731,7 +740,7 @@ function App() {
                 const stock = availableStock(product);
                 return <article className={`product-card${stock === 0 ? " out-of-stock" : ""}`} key={product.id}>
                   <button className="product-art" type="button" style={{ "--product-color": product.color }} onClick={() => setSelectedProductId(product.id)} aria-label={`Ver detalles de ${product.name}`}>{product.image_url ? <img className="product-image" src={product.image_url} alt="" /> : <span className="product-symbol">{product.category === "Cocina" ? "✦" : product.category === "Baño" ? "◈" : "✧"}</span>}{product.tag && <span className="product-tag">{product.tag}</span>}</button>
-                  <div className="product-content"><span className="product-brand">{product.brand}</span><h3><button className="product-title-button" type="button" onClick={() => setSelectedProductId(product.id)}>{product.name}</button></h3><p className="product-description">{product.description}</p><div className="product-meta"><strong>{money.format(product.price)}</strong><span className={stock ? "stock-label" : "stock-label sold-out"}>{stock ? `${stock} disponibles` : "Agotado"}</span></div><div className="product-actions"><button className="add-button" onClick={() => addToCart(product)} disabled={stock === 0} aria-label={stock === 0 ? `${product.name} agotado` : `Agregar ${product.name} al carrito`}>🛒 <span>Agregar</span></button><button className="details-button" onClick={() => setSelectedProductId(product.id)} aria-label={`Ver detalles de ${product.name}`}>＋</button></div></div>
+                  <div className="product-content"><span className="product-brand">{product.brand}</span>{product.branch_name && <small className="product-branch-label">Sede {product.branch_name}</small>}<h3><button className="product-title-button" type="button" onClick={() => setSelectedProductId(product.id)}>{product.name}</button></h3><p className="product-description">{product.description}</p><div className="product-meta"><strong>{money.format(product.price)}</strong><span className={stock ? "stock-label" : "stock-label sold-out"}>{stock ? `${stock} disponibles` : "Agotado"}</span></div><div className="product-actions"><button className="add-button" onClick={() => addToCart(product)} disabled={stock === 0} aria-label={stock === 0 ? `${product.name} agotado` : `Agregar ${product.name} al carrito`}>🛒 <span>Agregar</span></button><button className="details-button" onClick={() => setSelectedProductId(product.id)} aria-label={`Ver detalles de ${product.name}`}>＋</button></div></div>
                 </article>;
               })}
             </div> : <div className="empty-results"><strong>No encontramos productos</strong><p>Prueba otra búsqueda o marca.</p></div>}
@@ -820,7 +829,7 @@ function App() {
             </> : staffTab === "products" ? <>
               <div className="staff-heading product-management-heading"><div><span className="eyebrow">CATÁLOGO DE LA TIENDA</span><h1>Administrar productos<span>.</span></h1><p>Edita el catálogo y administra existencias por sede.</p></div><button className="button primary" onClick={() => openProductForm()}>＋ Agregar producto</button></div>
               <section className="stock-transfer">
-                <div className="stock-transfer-heading"><div><strong>Importar o exportar inventario</strong><p>Elige una sede: la importación reemplaza solo sus existencias. Los datos del producto y el precio se actualizan para el catálogo general.</p></div><label>Sede<select value={productBranchId} onChange={(event) => { setProductBranchId(event.target.value); setStockFile(null); setStockPreview(null); setStockImportError(""); }}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label></div>
+                <div className="stock-transfer-heading"><div><strong>Importar o exportar inventario</strong><p>Elige una sede para cargar o exportar únicamente sus productos y existencias. El mismo código puede registrarse en distintas sedes.</p></div><label>Sede<select value={productBranchId} onChange={(event) => { setProductBranchId(event.target.value); setStockFile(null); setStockPreview(null); setStockImportError(""); }}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label></div>
                 <div className="stock-transfer-actions">
                   <a className="save-button" href="/api/staff/products/template" download="plantilla-stock.xlsx">Descargar ejemplo Excel</a>
                   <a className="save-button" href={productBranchId ? `/api/staff/products/export?branchId=${encodeURIComponent(productBranchId)}` : undefined} aria-disabled={!productBranchId} download>Exportar sede</a>
@@ -831,18 +840,23 @@ function App() {
                 {stockImportError && <p className="import-error" role="alert">{stockImportError}</p>}
                 {stockPreview && <div className="import-preview">
                   <div className="import-preview-heading"><strong>Vista previa · {stockPreview.branch.name}</strong><span>{stockPreview.rows} filas · {stockPreview.creates} nuevos · {stockPreview.updates} existentes</span></div>
-                  <p>Se reemplazará el stock de esta sede. En los productos existentes se actualizarán nombre, unidad y precio; el costo solo si viene informado. Las demás sedes conservarán su stock.</p>
+                  <p>Se actualizarán o crearán productos vinculados a esta sede y se establecerá el stock indicado en cada fila. Los productos omitidos y las demás sedes no se modificarán; el mismo código puede existir como producto independiente en otra sede.</p>
                   <div className="table-scroll"><table><thead><tr><th>CÓDIGO</th><th>PRODUCTO</th><th>STOCK ACTUAL</th><th>STOCK DEL ARCHIVO</th></tr></thead><tbody>{stockPreview.preview.map((row) => <tr key={row.sku}><td>{row.sku}</td><td>{row.name}</td><td>{row.currentStock ?? "Nuevo"}</td><td>{row.importedStock}</td></tr>)}</tbody></table></div>
                   {stockPreview.previewTruncated && <small>Mostrando las primeras 10 filas.</small>}
                   <button className="button primary" type="button" onClick={confirmStockImport} disabled={importBusy}>Confirmar importación</button>
                 </div>}
-                <details className="stock-format"><summary>Ver formato requerido y ejemplo</summary><p>La primera hoja debe incluir estas columnas (el orden puede variar). La columna index es opcional; el código identifica el producto.</p><div className="table-scroll"><table><thead><tr>{["index (opcional)", "CODIGO", "UNIDAD_MEDIDA", "NOMBRE_PRODUCTO", "COSTO_INC_IGV", "PRECIO_VENTA", "STOCK"].map((header) => <th key={header}>{header}</th>)}</tr></thead><tbody><tr><td>1</td><td>COD-001</td><td>UND</td><td>Ejemplo de producto</td><td>5.50</td><td>8.90</td><td>20</td></tr><tr><td>2</td><td>COD-002</td><td>LITRO</td><td>Otro producto</td><td></td><td>12.00</td><td>0</td></tr></tbody></table></div></details>
+                <details className="stock-format"><summary>Ver formato requerido y ejemplo</summary><p>La primera hoja debe incluir estas columnas (el orden puede variar). La columna index es opcional; el código identifica el producto dentro de la sede seleccionada.</p><div className="table-scroll"><table><thead><tr>{["index (opcional)", "CODIGO", "UNIDAD_MEDIDA", "NOMBRE_PRODUCTO", "COSTO_INC_IGV", "PRECIO_VENTA", "STOCK"].map((header) => <th key={header}>{header}</th>)}</tr></thead><tbody><tr><td>1</td><td>COD-001</td><td>UND</td><td>Ejemplo de producto</td><td>5.50</td><td>8.90</td><td>20</td></tr><tr><td>2</td><td>COD-002</td><td>LITRO</td><td>Otro producto</td><td></td><td>12.00</td><td>0</td></tr></tbody></table></div></details>
               </section>
-              <div className="inventory-card"><div className="inventory-tools"><strong>{visibleStaffProducts.length} productos</strong><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Buscar por código, nombre, marca o categoría" aria-label="Buscar productos" /></div><div className="table-scroll"><table><thead><tr><th>PRODUCTO / CÓDIGO</th><th>MARCA</th><th>CATEGORÍA</th><th>PRECIO</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>
-                {visibleStaffProducts.map((product) => <tr key={product.id}><td><div className="staff-product-cell">{product.image_url ? <img src={product.image_url} alt="" /> : <span aria-hidden="true">✧</span>}<div><small>{product.sku || "Sin código"}</small><strong>{product.name}</strong></div></div></td><td>{product.brand}</td><td>{product.category}</td><td>{money.format(product.price)}</td><td><span className={`product-status ${product.active ? "enabled" : "disabled"}`}>{product.active ? "Activo" : "Retirado"}</span></td><td className="product-row-actions"><button className="save-button" onClick={() => openProductForm(product)}>Editar</button><button className={product.active ? "disable-button" : "save-button"} onClick={() => toggleProductStatus(product)}>{product.active ? "Retirar de tienda" : "Publicar"}</button></td></tr>)}
+              <div className="product-image-filters" role="group" aria-label="Filtrar productos">
+                <button type="button" className={productImageFilter === "all" ? "active" : ""} aria-pressed={productImageFilter === "all"} onClick={() => setProductImageFilter("all")}>Todos ({staffProducts.length})</button>
+                <button type="button" className={productImageFilter === "missing" ? "active" : ""} aria-pressed={productImageFilter === "missing"} onClick={() => setProductImageFilter("missing")}>Sin imagen ({productsWithoutImage.length})</button>
+              </div>
+              <div className="inventory-card"><div className="inventory-tools"><strong>{visibleStaffProducts.length} productos</strong><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Buscar por código, nombre, marca o categoría" aria-label="Buscar productos" /></div><div className="table-scroll"><table><thead><tr><th>PRODUCTO / CÓDIGO</th><th>SEDE</th><th>MARCA</th><th>CATEGORÍA</th><th>PRECIO</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>
+                {visibleStaffProducts.map((product) => <tr key={product.id}><td><div className="staff-product-cell">{product.image_url ? <img src={product.image_url} alt="" /> : <span aria-hidden="true">✧</span>}<div><small>{product.sku || "Sin código"}</small><strong>{product.name}</strong></div></div></td><td>{product.branch_name ?? "Compartido"}</td><td>{product.brand}</td><td>{product.category}</td><td>{money.format(product.price)}</td><td><span className={`product-status ${product.active ? "enabled" : "disabled"}`}>{product.active ? "Visible" : "Oculto"}</span></td><td className="product-row-actions"><button className="save-button" onClick={() => openProductForm(product)}>Editar</button><button className={product.active ? "disable-button" : "save-button"} onClick={() => toggleProductStatus(product)}>{product.active ? "Ocultar a clientes" : product.image_url ? "Mostrar a clientes" : "Mostrar sin imagen"}</button></td></tr>)}
+                {!visibleStaffProducts.length && <tr><td colSpan="7"><div className="empty-results">No hay productos en este filtro.</div></td></tr>}
               </tbody></table></div></div>
             </> : null}
-            {productFormOpen && <div className="overlay modal-overlay"><form className="modal product-modal" onSubmit={submitProduct}><button type="button" className="close-button modal-x" onClick={() => setProductFormOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">CATÁLOGO DE LA TIENDA</span><h2>{editingProductId ? "Editar producto" : "Agregar producto"}<span>.</span></h2><p>{editingProductId ? "Los cambios se verán en el catálogo del cliente; las existencias no se modificarán." : "El producto se creará en la sede y con el stock inicial que indiques."}</p>
+            {productFormOpen && <div className="overlay modal-overlay"><form className="modal product-modal" onSubmit={submitProduct}><button type="button" className="close-button modal-x" onClick={() => setProductFormOpen(false)} aria-label="Cerrar">×</button><span className="eyebrow">CATÁLOGO DE LA TIENDA</span><h2>{editingProductId ? "Editar producto" : "Agregar producto"}<span>.</span></h2><p>{editingProductId ? "Los cambios se verán en el catálogo del cliente; las existencias no se modificarán." : "El producto se creará en la sede y quedará oculto hasta que decidas publicarlo. Si no tiene imagen, aparecerá en el filtro «Sin imagen»."}</p>
               <label>Código del producto<input required maxLength="80" value={productForm.sku} onChange={(event) => setProductForm({ ...productForm, sku: event.target.value })} /></label>
               <label>Unidad de medida<input required maxLength="20" value={productForm.unit} onChange={(event) => setProductForm({ ...productForm, unit: event.target.value })} placeholder="UND, LITRO, KG…" /></label>
               <label>Nombre<input required minLength="2" maxLength="100" value={productForm.name} onChange={(event) => setProductForm({ ...productForm, name: event.target.value })} /></label>
@@ -853,7 +867,7 @@ function App() {
               <label>Descripción<textarea maxLength="500" rows="3" value={productForm.description} onChange={(event) => setProductForm({ ...productForm, description: event.target.value })} /></label>
               <label>Etiqueta (opcional)<input maxLength="40" value={productForm.tag} onChange={(event) => setProductForm({ ...productForm, tag: event.target.value })} placeholder="Ej. NUEVO" /></label>
               <label>Color del producto<input type="color" value={productForm.color} onChange={(event) => setProductForm({ ...productForm, color: event.target.value })} /></label>
-              {editingProductId ? <p className="image-current">{productForm.image_url ? "Este producto ya tiene una imagen. Elige otra para reemplazarla." : "Puedes agregar una imagen para mostrar el producto en la tienda."}</p> : <><label>Sede del inventario<select required value={productBranchId} onChange={(event) => setProductBranchId(event.target.value)}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label><label>Stock inicial<input required type="number" min="0" max="10000000" step="1" value={productForm.initialStock} onChange={(event) => setProductForm({ ...productForm, initialStock: event.target.value })} /></label></>}
+              {editingProductId ? <><p className="image-current">Sede de este producto: {staffProducts.find((product) => product.id === editingProductId)?.branch_name ?? "Compartido"}.</p><p className="image-current">{productForm.image_url ? "Este producto ya tiene una imagen. Elige otra para reemplazarla." : "Puedes agregar una imagen; controla su visibilidad desde «Sin imagen»."}</p></> : <><label>Sede del inventario<select required value={productBranchId} onChange={(event) => setProductBranchId(event.target.value)}><option value="">Selecciona una sede</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label><label>Stock inicial<input required type="number" min="0" max="10000000" step="1" value={productForm.initialStock} onChange={(event) => setProductForm({ ...productForm, initialStock: event.target.value })} /></label></>}
               <label>Imagen (JPG, PNG o WebP)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setProductImageFile(event.target.files?.[0] ?? null)} /></label>
               {productImageFile && <small className="selected-file">Imagen seleccionada: {productImageFile.name}</small>}
               <div className="product-form-actions"><button type="button" className="text-button" onClick={() => setProductFormOpen(false)}>Cancelar</button><button className="button primary" disabled={busy}>{busy ? "Guardando…" : editingProductId ? "Guardar cambios" : "Crear producto"}</button></div>
